@@ -6,6 +6,8 @@
 #include "SpiderClimb.h"
 #include "SpiderRig.h"
 #include "SpiderShape.h"
+#include "SpiderBody.h"
+#include "SpiderPose.h"
 
 namespace SpiderLegs
 {
@@ -47,6 +49,10 @@ namespace SpiderLegs
 			const SpiderRig::Rig*         rig = nullptr;     // in use
 			const SpiderRig::Rig*         legRig = nullptr;  // named legs found on the skeleton, or null
 			SpiderShape::Shape            shape;
+			std::shared_ptr<SpiderBody::Info> info;            // measured body, once loaded
+			SpiderMesh::Trunk             trunk = SpiderMesh::Guess(1.0f);
+			float                         trunkFor = 0.0f;   // size the guess was made for, -1 = measured
+			V3                            push{};            // keeps the body out of walls
 			RE::NiPointer<RE::NiAVObject> root;
 			RE::NiAVObject*               body = nullptr;
 			RE::NiAVObject*               bone[kMaxLegs][5]{};
@@ -617,6 +623,31 @@ namespace SpiderLegs
 			const V3          fwdB = Norm(InPlane(fwdIn, baseUp), fwdIn);
 			const V3          rightB = fwdB.Cross(baseUp);
 
+			if (s.trunkFor >= 0.0f) {
+				if (s.info && s.info->ready.load(std::memory_order_acquire) && s.info->trunk.measured) {
+					s.trunk = s.info->trunk;
+					s.trunkFor = -1.0f;
+				} else if (s.trunkFor != s.shape.size) {
+					s.trunkFor = s.shape.size;
+					s.trunk = SpiderMesh::Guess(s.shape.size);
+				}
+			}
+			const auto cast = [&](const V3& a_from, const V3& a_to, V3& a_pt, V3& a_nr) {
+				Raycast::Hit h;
+				if (!a_w.ray.CastSolid(a_from, a_to, h) || Raycast::IsActorRef(h.ref)) {
+					return false;
+				}
+				a_pt = h.point;
+				a_nr = Norm(h.normal, a_from - a_to);
+				return true;
+			};
+			SpiderPose::Body bd;
+			bd.up = baseUp;
+			if (crawl) {
+				const float within = s.trunk.back[0] * sc * 1.6f + 40.0f;
+				bd = SpiderPose::Solve(cast, [&](const V3& a_nr) { return SpiderClimb::CameFrom(s.id, a_nr, within); }, s.trunk, anchor, baseUp, fwdB, sc);
+			}
+
 			const int  el = Eligible(a);
 			s.airT = el == 1 ? s.airT + dt : 0.0f;
 			// Without IK legs it only needs help on a wall or ceiling, and to roll upright again.
@@ -674,7 +705,7 @@ namespace SpiderLegs
 				w.upR = 30.0f * sc * (std::max)(1.0f, size);
 				w.downR = 90.0f * sc * (std::max)(1.0f, size);
 				const V3    bodyUp = Norm(s.nS, baseUp);
-				const V3    fwdL = Norm(InPlane(fwdB, bodyUp), fwdB);
+				const V3    fwdL = crawl ? RotBetween(baseUp, bodyUp) * fwdB : Norm(InPlane(fwdB, bodyUp), fwdB);
 				const V3    rightL = fwdL.Cross(bodyUp);
 				const V3    velS = InPlane(s.vel, baseUp);
 				const float speed = velS.Length();
@@ -686,6 +717,13 @@ namespace SpiderLegs
 				const float swingFrac = c.swingFracSlow + (c.swingFrac - c.swingFracSlow) * Smooth(speed, 40.0f, 300.0f);
 				const float dur = Clamp(swingFrac * stride / (std::max)(speed, c.swingSlow), c.swingMin, c.swingMax);
 
+				// On the floor feet just look down. While climbing they also follow the surface around corners.
+				auto hold = [&](const V3& a_center, const V3& a_p, V3& a_pt, V3& a_nr) {
+					if (!crawl) {
+						return w.Ground(a_p, bodyUp, a_pt, a_nr);
+					}
+					return SpiderPose::Foothold(cast, a_center + s.push, a_p, bodyUp, w.upR, w.downR, a_pt, a_nr);
+				};
 				auto target = [&](int i, float tAhead, V3& a_pt, V3& a_n) {
 					const V3&   hm = s.shape.home[i];
 					const float om = std::fabs(s.omega) > 0.2f ? s.omega : 0.0f, r = (std::max)(std::hypot(hm.x, hm.y) * sc, 1.0f);
@@ -693,7 +731,7 @@ namespace SpiderLegs
 					const M3    R = AxisAngle(bodyUp, -(om * tAhead + lead));
 					const V3    home = HomeWorld(s, i, anchor + velS * tAhead, R * rightL, R * fwdL);
 					const V3    p = home + dir * (c.overshoot * thr * Smooth(speed, 15.0f, 80.0f));
-					return w.Ground(p, bodyUp, a_pt, a_n);
+					return hold(anchor + velS * tAhead, p, a_pt, a_n);
 				};
 
 				if (!s.init) {
@@ -701,7 +739,7 @@ namespace SpiderLegs
 						auto&       L = s.leg[i];
 						const V3    h = HomeWorld(s, i, anchor, rightL, fwdL);
 						const float ph = ((rig.legs[i].row + (rig.legs[i].right ? 1 : 0)) & 1) ? -1.0f : 1.0f;
-						w.Ground(h + fwdL * (ph * 0.35f * c.stepDist * sc * size), bodyUp, L.plant, L.nrm);
+						hold(anchor, h + fwdL * (ph * 0.35f * c.stepDist * sc * size), L.plant, L.nrm);
 						L.swing = false;
 					}
 					s.init = true;
@@ -806,7 +844,11 @@ namespace SpiderLegs
 					sv += gv[i] * gw[i];
 					sh += gh[i] * gw[i];
 				}
-				if (s.init && wsum > 0.1f) {
+				if (crawl && bd.corner) {
+					// Tipping over a corner: the feet are on two surfaces, so the body follows the corner, not a plane.
+					s.nS = Norm(s.nS + (bd.up - s.nS) * (1.0f - std::exp(-dt / 0.08f)), bd.up);
+					s.offZ *= std::exp(-dt / 0.1f);
+				} else if (s.init && wsum > 0.1f) {
 					const float ub = su / wsum, vb = sv / wsum, hb = sh / wsum;
 					float       cuu = 0, cuv = 0, cvv = 0, cuh = 0, cvh = 0;
 					for (int i = 0; i < rig.count; ++i) {
@@ -840,6 +882,11 @@ namespace SpiderLegs
 			}
 
 			{
+				const V3 want = crawl ? bd.push + SpiderPose::Clear(s.trunk, baseUp, fwdB, Norm(s.nS, baseUp), sc) : V3{};
+				s.push = s.push + (want - s.push) * (1.0f - std::exp(-dt / 0.03f));
+			}
+
+			{
 				std::lock_guard lk(s.m);
 				auto&           p = s.pub;
 				const V3        bodyUp = Norm(s.nS, baseUp);
@@ -847,8 +894,8 @@ namespace SpiderLegs
 				p.w = s.w;
 				p.off = s.offZ;
 				p.n = bodyUp;
-				p.fwd = fwdB;
-				p.orel = (anchor - pos) + baseUp * s.offZ;
+				p.fwd = crawl ? RotBetween(baseUp, bodyUp) * fwdB : fwdB;
+				p.orel = (anchor - pos) + baseUp * s.offZ + s.push;
 				for (int i = 0; i < rig.count; ++i) {
 					const auto& L = s.leg[i];
 					if (L.swing) {
@@ -915,6 +962,7 @@ namespace SpiderLegs
 			n->id = a->GetFormID();
 			n->root.reset(root);
 			n->seen = a_frame;
+			const bool known = MatchesAny(a->GetRace(), Config::Get().spider.races);
 			const bool excluded = MatchesAny(a->GetRace(), Config::Get().spider.excludeRaces);
 			for (const auto* r : kRigs) {
 				if (!excluded && Resolve(*n, root, *r)) {
@@ -932,6 +980,9 @@ namespace SpiderLegs
 				if (!excluded && MatchesAny(a->GetRace(), Config::Get().spider.races) && !UseBodyOnly(a, *n)) {
 					n->rig = nullptr;
 				}
+			}
+			if (n->rig && (known || n->legRig == &SpiderRig::kFrostbite)) {
+				n->info = SpiderBody::Request(a);
 			}
 			{
 				std::lock_guard lk(g_mutex);

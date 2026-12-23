@@ -11,6 +11,8 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
 - It hangs there and drops when you walk under it or just past it, when it is hurt, or 10 s after a fight starts.
 - Works with spider replacers without patches: bone lengths and scales are read from the installed skeleton, and
   skeletons it does not know climb with their own leg animation.
+- Long-bodied replacers tip over corners gradually: the body is measured from the replacer's own mesh, the tail end
+  stays on the old surface until there is room, and feet follow the surface around corners.
 - Leaves alone: giant spiders, pets, summons, and spiders in the game's own scripted ambushes.
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.
