@@ -114,6 +114,9 @@ namespace Config
 		float                    rushEvery = 4.0f;    // seconds on the ground between rushes
 		float                    rushMax = 14.0f;     // longest time on the walls per rush
 		float                    leapRange = 700.0f;  // jumps at its target from this far (sideways)
+		float                    pounceEvery = 6.0f;  // on the ground: average seconds between leaping bites, 0 = off
+		float                    pounceMin = 230.0f;  // from this far
+		float                    pounceMax = 600.0f;
 		float                    knockOff = 12.0f;    // a hit for this percent of its health knocks it off
 		float                    aggression = 1.0f;   // 0 = the game's own combat style, 1 = all out
 		float                    runSpeed = 1.25f;    // run speed of the smaller spiders
@@ -123,6 +126,12 @@ namespace Config
 
 	struct Data
 	{
+		struct Ambush
+		{
+			bool  enabled = true;
+			float speed = 420.0f;
+			bool  log = true;
+		} ambush;
 		Fight  fight;
 		Spider spider;
 		Climb  climb;

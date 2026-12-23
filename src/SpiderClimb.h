@@ -47,6 +47,12 @@ namespace SpiderClimb
 	float Crawled(RE::FormID a_id);                             // how far along its present path
 	void  Leap(RE::FormID a_id, const RE::NiPoint3& a_to);     // jump off the wall and land there, on its feet
 	bool  Leaping(RE::FormID a_id);
+	// From the floor: play the game's leaping bite and fly to a_to while it does.
+	bool  Pounce(RE::Actor* a_actor, const RE::NiPoint3& a_to, float a_hop);
+	bool  Pouncing(RE::FormID a_id);
+	// Start on a wall (out of a hole in the ceiling) and follow a path from there.
+	bool  Emerge(RE::Actor* a_actor, const Way& a_start, std::vector<Way> a_path, const RE::NiPoint3& a_landing, float a_speed);
+	void  SoftFall(RE::FormID a_id);  // no fall damage for a moment
 	void  LookAt(RE::FormID a_id, const RE::NiPoint3& a_at);  // a hanging spider turns to face this while it waits
 	void  Drop(RE::FormID a_id);  // let go of the wall or ceiling and fall (no fall damage)
 	void  OnSave();

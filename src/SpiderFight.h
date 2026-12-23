@@ -6,4 +6,5 @@ namespace SpiderFight
 {
 	void OnFrame(float a_delta);
 	void Reset();
+	void Adopt(RE::Actor* a_actor);  // it is on a wall already, on its way to its target: leap at it when close
 }

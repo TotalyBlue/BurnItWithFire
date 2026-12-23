@@ -1,4 +1,5 @@
 #include "SpiderLurk.h"
+#include "SpiderAmbush.h"
 #include "AnimMath.h"
 #include "Config.h"
 #include "SpiderClimb.h"
@@ -85,7 +86,7 @@ namespace SpiderLurk
 		bool OurKind(RE::Actor* a, RE::PlayerCharacter* a_player)
 		{
 			const auto& cfg = Config::Get().lurk;
-			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded()) {
+			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || SpiderAmbush::Busy(a->GetFormID())) {
 				return false;
 			}
 			if (!Matches(a->GetRace(), cfg.races) || Matches(a->GetRace(), cfg.excludeRaces)) {

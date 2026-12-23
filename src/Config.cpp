@@ -152,12 +152,19 @@ namespace Config
 			ff("fRushEvery", f.rushEvery);
 			ff("fRushMax", f.rushMax);
 			ff("fLeapRange", f.leapRange);
+			ff("fPounceEvery", f.pounceEvery);
+			ff("fPounceMin", f.pounceMin);
+			ff("fPounceMax", f.pounceMax);
 			ff("fKnockOff", f.knockOff);
 			ff("fAggression", f.aggression);
 			ff("fRunSpeed", f.runSpeed);
 			f.runSpeed = std::clamp(f.runSpeed, 0.5f, 2.5f);
 			ff("fAlert", f.alert);
 			f.log = ini.GetBoolValue("Fight", "bLog", f.log);
+			auto& am = d.ambush;
+			am.enabled = ini.GetBoolValue("Ambush", "bEnabled", am.enabled);
+			am.speed = static_cast<float>(ini.GetDoubleValue("Ambush", "fSpeed", am.speed));
+			am.log = ini.GetBoolValue("Ambush", "bLog", am.log);
 		}
 
 		g_data = std::move(d);

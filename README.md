@@ -16,7 +16,10 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
   off instead of dropping.
 - In a fight, giant spiders run up the walls and over the ceiling at their target, weaving, and leap at it. A hard hit
   knocks them off. Smaller ones run faster, circle and back off less, and join fights they can see nearby.
-- Leaves alone: giant spiders, pets, summons, and spiders in the game's own scripted ambushes.
+- On the ground every spider now and then crouches and leaps at its target with the game's leaping bite.
+- Spiders asleep in ceiling holes crawl out, down a wall, and leap from there, instead of falling out. Where there is no
+  rock to climb they still fall. The ones in Helgen keep are left alone.
+- Lurking leaves alone: giant spiders, pets, summons, and spiders in the game's own scripted ambushes.
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.
 
@@ -32,8 +35,8 @@ Push to GitHub. Actions builds it and attaches `SpiderPack.zip` to the run (also
 
 `tests/sim.cpp` runs the real climbing and lurking code in simulated rooms and caves, without the game:
 
-    g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp -o sim && ./sim
-    g++ -std=c++23 -O2 -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp -o fight && ./fight
+    g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp tests/stubs.cpp -o sim && ./sim
+    g++ -std=c++23 -O2 -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp tests/stubs.cpp -o fight && ./fight
 
 ## License
 

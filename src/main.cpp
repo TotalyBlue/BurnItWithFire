@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Guard.h"
 #include "Host.h"
+#include "SpiderAmbush.h"
 #include "SpiderClimb.h"
 #include "SpiderFight.h"
 #include "SpiderLegs.h"
@@ -17,6 +18,8 @@ namespace
 
 	void OnFrame(float a_dt)
 	{
+		Guard::Enter("ambushing");
+		SpiderAmbush::OnFrame(a_dt);
 		Guard::Enter("lurking");
 		SpiderLurk::OnFrame(a_dt);
 		Guard::Enter("fighting");
@@ -71,6 +74,7 @@ namespace
 		case SKSE::MessagingInterface::kPostLoadGame:
 		case SKSE::MessagingInterface::kNewGame:
 			Config::Load();
+			SpiderAmbush::Reset();
 			SpiderLurk::Reset();
 			SpiderFight::Reset();
 			SpiderClimb::Reset();

@@ -1,4 +1,5 @@
 #include "SpiderLegs.h"
+#include "SpiderAttack.h"
 #include "AnimMath.h"
 #include "Config.h"
 #include "Host.h"
@@ -31,7 +32,7 @@ namespace SpiderLegs
 			V3            n{ 0, 0, 1 };
 			V3            fwd{ 0, 1, 0 };
 			V3            orel{};
-			float         w = 0, off = 0;
+			float         w = 0, off = 0, atk = 0;  // atk: how far it is into an attack (front legs and body follow the animation)
 			std::uint32_t frame = 0;
 		};
 
@@ -165,6 +166,10 @@ namespace SpiderLegs
 			}
 			const bool air = !SpiderClimb::Active(a->GetFormID()) && cc->context.currentState != RE::hkpCharacterStateType::kOnGround;
 			if (a->IsDead() || a->IsInRagdollState() || a->IsInKillMove() || a->IsOnMount()) {
+				return 2;
+			}
+			// The leaping bite: show the game's own animation. Feet held to the ground turned it into a slide.
+			if (SpiderClimb::Pouncing(a->GetFormID()) || (!SpiderClimb::Active(a->GetFormID()) && SpiderAttack::Lunging(a))) {
 				return 2;
 			}
 			const auto* st = a->AsActorState();
@@ -664,6 +669,10 @@ namespace SpiderLegs
 				p.frame = g_frame.load();
 				p.w = s.w;
 				p.off = s.offZ;
+				{
+					const float want = !crawl && SpiderAttack::Attacking(a) ? 1.0f : 0.0f;
+					p.atk += (want - p.atk) * (1.0f - std::exp(-dt / (want > p.atk ? 0.06f : 0.12f)));
+				}
 				p.n = bodyUp;
 				p.fwd = fwdB;
 				p.orel = (anchor - pos) + baseUp * s.offZ;
@@ -1022,7 +1031,7 @@ namespace SpiderLegs
 			const V3              lt = body->local.translate;
 			const V3              animW = V3(bp->world.translate) + (PR * lt) * PS;
 			const V3              O = V3(root->world.translate) + p.orel;
-			const V3              tgt = O + (Rtilt * (PR * V3{ lt.x, lt.y, rig.bodyZ })) * PS;
+			const V3              tgt = O + (Rtilt * (PR * V3{ lt.x, lt.y, rig.bodyZ + (lt.z - rig.bodyZ) * p.atk })) * PS;
 			float                 q[4], r[4], len = 0;
 			ToQuat(Rtilt, q);
 			const float sg = q[3] < 0.0f ? -1.0f : 1.0f;
@@ -1044,6 +1053,7 @@ namespace SpiderLegs
 		bool any = false;
 		for (int i = 0; i < rig.count; ++i) {
 			const auto& L = rig.legs[i];
+			const float w = L.row == 0 ? p.w * (1.0f - p.atk) : p.w;  // the front pair does the striking
 			auto*       b = s.bone[i];
 			Chain       C;
 			float       aq[5][4];

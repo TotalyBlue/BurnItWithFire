@@ -1,4 +1,5 @@
 #include "SpiderFight.h"
+#include "SpiderAttack.h"
 #include "AnimMath.h"
 #include "Config.h"
 #include "SpiderClimb.h"
@@ -18,6 +19,7 @@ namespace SpiderFight
 			RE::ActorHandle handle;
 			RE::FormID      id = 0;
 			bool            up = false;      // on its way over the walls
+			bool            adopted = false; // came out of a hole: this one trip only
 			bool            hanging = false; // got to the end of a stretch at least once
 			float           wait = 1.0f;     // on the ground: until the next rush
 			float           upT = 0, tryT = 0, minRun = 500.0f, ran = 0;
@@ -29,6 +31,8 @@ namespace SpiderFight
 			std::unique_ptr<SpiderPath::Search> search;
 		};
 		std::vector<Rusher> g_r;
+		std::unordered_map<RE::FormID, float> g_pounce;  // when each may leap again
+		float               g_pounceT = 0, g_pounceGap = 0;
 		float               g_time = 0, g_scanT = -99.0f;
 		int                 g_logs = 0;
 
@@ -208,6 +212,76 @@ namespace SpiderFight
 			return false;
 		}
 
+		// On the ground: leap at the target with the game's leaping bite, now and then, one spider at a time.
+		void Pounces()
+		{
+			const auto& cfg = Config::Get().fight;
+			auto*       lists = RE::ProcessLists::GetSingleton();
+			if (cfg.pounceEvery <= 0.0f || !lists || g_time < g_pounceT) {
+				return;
+			}
+			g_pounceT = g_time + 0.1f;
+			if (g_time < g_pounceGap) {
+				return;
+			}
+			for (auto& h : lists->highActorHandles) {
+				auto  ptr = h.get();
+				auto* a = ptr.get();
+				if (!a || a->IsDead() || !a->Is3DLoaded() || !SpiderLegs::RaceMatches(a->GetRace(), cfg.races)) {
+					continue;
+				}
+				auto* t = TargetOf(a);
+				if (!t || a->IsInKillMove() || t->IsInKillMove() || a->IsInRagdollState()) {
+					continue;
+				}
+				const auto [it, fresh] = g_pounce.try_emplace(a->GetFormID(), g_time + 0.5f + 2.5f * Roll());
+				if (fresh || g_time < it->second) {
+					continue;
+				}
+				const auto* st = a->AsActorState();
+				auto*       cc = a->GetCharController();
+				if (!st || !cc || cc->context.currentState != RE::hkpCharacterStateType::kOnGround || st->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal ||
+					st->GetKnockState() != RE::KNOCK_STATE_ENUM::kNormal || st->IsStaggered() || SpiderClimb::Active(a->GetFormID()) || !SpiderLegs::Has(a->GetFormID()) ||
+					SpiderAttack::Attacking(a)) {
+					continue;
+				}
+				const V3    from = a->GetPosition(), goal = t->GetPosition();
+				const float sc = ScaleOf(a), d = Side(from, goal), up = goal.z - from.z;
+				if (d < cfg.pounceMin * (0.7f + 0.3f * sc) || d > cfg.pounceMax * (0.7f + 0.3f * sc) || up > 120.0f || up < -220.0f) {
+					continue;
+				}
+				const V3    to = goal - from, dir = Norm(V3{ to.x, to.y, 0.0f }, { 0, 1, 0 });
+				const float yaw = a->data.angle.z;
+				if (std::sin(yaw) * dir.x + std::cos(yaw) * dir.y < 0.77f) {
+					continue;  // has to face it
+				}
+				Raycast::Caster r;
+				Raycast::Hit    land;
+				const V3        spot = goal - dir * (60.0f + 35.0f * sc);
+				if (!r.Init(a) || !r.CastSolid(spot + V3{ 0, 0, 90.0f }, spot - V3{ 0, 0, 120.0f }, land) || Raycast::IsActorRef(land.ref) || land.normal.z < 0.65f) {
+					continue;
+				}
+				const float hop = 35.0f + 0.10f * d;
+				const V3    lift{ 0, 0, 40.0f * sc }, mid = from + (land.point - from) * 0.5f + V3{ 0, 0, hop } + lift;
+				if (!Clear(r, from + lift, mid) || !Clear(r, mid, land.point + lift)) {
+					continue;
+				}
+				const bool ok = SpiderClimb::Pounce(a, land.point, hop);
+				it->second = g_time + (ok ? cfg.pounceEvery * (0.6f + 0.8f * Roll()) : 1.5f);
+				if (Log()) {
+					logger::info("FIGHT {:08X} '{}' {} from {:.0f} away", a->GetFormID(), a->GetName(), ok ? "leaps off the ground" : "could not leap", d);
+				}
+				if (ok) {
+					g_pounceGap = g_time + 0.9f;
+					if (const auto s = std::ranges::find(g_r, a->GetFormID(), &Rusher::id); s != g_r.end()) {
+						s->search.reset();
+						s->wait = (std::max)(s->wait, 1.8f);
+					}
+					return;
+				}
+			}
+		}
+
 		void LetGo(Rusher& s, RE::Actor* a, const char* a_why)
 		{
 			if (Log()) {
@@ -230,6 +304,13 @@ namespace SpiderFight
 			s.hp = hp;
 			s.hpMax = (std::max)(s.hpMax, hp);
 
+			const bool rusher = SpiderLegs::RaceMatches(a->GetRace(), cfg.rushRaces);
+			if (!s.up && s.adopted) {
+				s.adopted = false;
+				if (!rusher) {
+					return false;
+				}
+			}
 			if (a->IsInKillMove() || (!s.up && t && t->IsInKillMove())) {
 				s.search.reset();
 				s.up = false;
@@ -254,6 +335,9 @@ namespace SpiderFight
 					Rest(s, cfg.rushEvery);  // fell, got stuck, was knocked off
 					return true;
 				}
+				if (!t && s.adopted && SpiderClimb::Creeping(s.id)) {
+					return true;
+				}
 				if (!t) {
 					LetGo(s, a, "target gone");
 					return true;
@@ -265,13 +349,13 @@ namespace SpiderFight
 					LetGo(s, a, "knocked off by a hard hit");
 					return true;
 				}
-				if (s.upT > cfg.rushMax && off) {
+				if (s.upT > (s.adopted ? 25.0f : cfg.rushMax) && off) {
 					LetGo(s, a, "long enough");
 					return true;
 				}
 				const bool arrived = state == SpiderClimb::Perch::kHolding && !SpiderClimb::Creeping(s.id);
 				s.tryT -= dt;
-				if (off && !t->IsInKillMove() && p.anchor.z - t->GetPosition().z > 60.0f && s.tryT <= 0.0f && (arrived || s.ran + SpiderClimb::Crawled(s.id) > s.minRun)) {
+				if (off && !t->IsInKillMove() && (!s.adopted || p.anchor.z - t->GetPosition().z < 400.0f) && p.anchor.z - t->GetPosition().z > 60.0f && s.tryT <= 0.0f && (arrived || s.ran + SpiderClimb::Crawled(s.id) > s.minRun)) {
 					s.tryT = 0.12f;
 					Raycast::Caster r;
 					V3              to;
@@ -391,9 +475,26 @@ namespace SpiderFight
 		}
 	}
 
+	void Adopt(RE::Actor* a_actor)
+	{
+		if (!a_actor || !Config::Get().fight.enabled) {
+			return;
+		}
+		std::erase_if(g_r, [&](const Rusher& s) { return s.id == a_actor->GetFormID(); });
+		Rusher s;
+		s.handle = a_actor->GetHandle();
+		s.id = a_actor->GetFormID();
+		s.up = s.adopted = true;
+		s.stretches = 1;
+		s.minRun = 650.0f + 400.0f * Roll();
+		g_r.push_back(std::move(s));
+	}
+
 	void Reset()
 	{
 		g_r.clear();
+		g_pounce.clear();
+		g_pounceT = g_pounceGap = 0.0f;
 		g_logs = 0;
 	}
 
@@ -417,5 +518,6 @@ namespace SpiderFight
 			Scan();
 		}
 		std::erase_if(g_r, [&](Rusher& s) { return !Update(s, a_delta); });
+		Pounces();
 	}
 }

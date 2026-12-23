@@ -1,4 +1,5 @@
 #include "SpiderClimb.h"
+#include "SpiderAttack.h"
 #include "AnimMath.h"
 #include "Config.h"
 #include "Host.h"
@@ -49,7 +50,8 @@ namespace SpiderClimb
 			float              weave = 0.0f, weaveAt = 0.0f, lateral = 0.0f;
 			bool               leaping = false;
 			V3                 leapFrom{}, leapTo{}, leapN{};
-			float              leapT = 0.0f, leapTime = 0.5f;
+			float              leapT = 0.0f, leapTime = 0.5f, hop = 0.0f;
+			bool               pounce = false, bit = false;  // off the floor / its bite has been started
 			V3              look{};
 			bool            haveLook = false;
 			bool            lipOn = false;       // chasing: climbing out and over an overhang
@@ -543,17 +545,26 @@ namespace SpiderClimb
 		bool LeapOn(Crawler& c, RE::Actor* a, float dt)
 		{
 			c.leapT += dt;
-			const float u = (std::min)(c.leapT / c.leapTime, 1.0f);
+			// The bite lands 0.7 s after it starts: a little after touching down.
+			if (!c.bit && c.leapTime - c.leapT < 0.62f && a->IsInCombat()) {
+				c.bit = true;
+				SpiderAttack::Lunge(a);
+			}
+			if (c.pounce && c.leapT < 0.0f && a->AsActorState() && a->AsActorState()->IsStaggered()) {
+				End(c, a, "done");  // hit while it crouched
+				return false;
+			}
+			const float u = Clamp(c.leapT / c.leapTime, 0.0f, 1.0f);
 			const V3    d = c.leapTo - c.leapFrom;
 			const V3    level{ d.x, d.y, 0.0f };
-			c.A = c.Av = V3{ c.leapFrom.x + d.x * u, c.leapFrom.y + d.y * u, c.leapFrom.z + d.z * (0.3f * u + 0.7f * u * u) };
+			c.A = c.Av = V3{ c.leapFrom.x + d.x * u, c.leapFrom.y + d.y * u, c.leapFrom.z + d.z * (0.3f * u + 0.7f * u * u) + c.hop * 4.0f * u * (1.0f - u) };
 			V3 axis = c.leapN.Cross({ 0, 0, 1 });
 			axis = axis.Length() > 0.1f ? Norm(axis, axis) : Norm(level, c.fwd);  // off a ceiling: roll over
 			const float turn = std::acos(Clamp(c.leapN.z, -1.0f, 1.0f));
 			c.n = c.nT = Norm(AxisAngle(axis, turn * Smooth(u, 0.0f, 0.65f)) * c.leapN, { 0, 0, 1 });
 			c.fwd = OnPlane(c.fwd + (Norm(level, c.fwd) - c.fwd) * (1.0f - std::exp(-dt / 0.08f)), c.n, c.fwd);
 			c.offset *= std::exp(-dt / 0.06f);
-			c.speed = level.Length() / c.leapTime;
+			c.speed = c.leapT < 0.0f ? 0.0f : level.Length() / c.leapTime;
 			if (u >= 1.0f) {
 				c.n = c.nT = { 0, 0, 1 };
 				c.offset = 0.0f;
@@ -1084,6 +1095,54 @@ namespace SpiderClimb
 			c->leapTime = Clamp((std::max)(std::hypot(d.x, d.y) / 750.0f, std::sqrt(2.0f * down / 1370.0f)), 0.35f, 1.0f);
 		}
 	}
+
+	bool Pounce(RE::Actor* a_actor, const RE::NiPoint3& a_to, float a_hop)
+	{
+		if (!Begin(a_actor, a_to, nullptr, false, true)) {
+			return false;
+		}
+		if (!SpiderAttack::Lunge(a_actor)) {
+			Host::Claim(g_c.back().id, 0.0f);
+			g_c.pop_back();
+			return false;
+		}
+		// The animation crouches until 0.25 s and bites at 0.7 s.
+		auto& c = g_c.back();
+		c.leaping = c.pounce = c.bit = true;
+		c.viaOn = c.topOn = false;
+		c.leapFrom = a_actor->GetPosition();
+		c.leapTo = a_to;
+		c.leapN = c.n = c.nT = { 0, 0, 1 };
+		c.fwd = OnPlane(c.fwd, c.n, { 0, 1, 0 });
+		c.leapT = -0.25f;
+		c.leapTime = 0.45f;
+		c.hop = a_hop;
+		c.offset = 0.0f;
+		return true;
+	}
+
+	bool Pouncing(RE::FormID a_id)
+	{
+		const Crawler* c = FindC(a_id);
+		return c && c->pounce;
+	}
+
+	bool Emerge(RE::Actor* a_actor, const Way& a_start, std::vector<Way> a_path, const RE::NiPoint3& a_landing, float a_speed)
+	{
+		if (a_path.empty() || !Begin(a_actor, a_path.back().p, nullptr, false, true)) {
+			return false;
+		}
+		auto& c = g_c.back();
+		c.perch = true;
+		c.A = c.Av = a_start.p;
+		c.n = c.nT = a_start.n;
+		c.fwd = OnPlane({ 0, 0, -1 }, c.n, { 0, 1, 0 });
+		c.offset = Config::Get().climb.stand * c.scale * Hor(c.n);
+		SetPath(c, std::move(a_path), a_landing, a_speed);
+		return true;
+	}
+
+	void SoftFall(RE::FormID a_id) { g_grace.push_back({ a_id, g_time + 2.5f }); }
 
 	bool Leaping(RE::FormID a_id)
 	{
