@@ -230,6 +230,13 @@ namespace SpiderFight
 			s.hp = hp;
 			s.hpMax = (std::max)(s.hpMax, hp);
 
+			if (a->IsInKillMove() || (!s.up && t && t->IsInKillMove())) {
+				s.search.reset();
+				s.up = false;
+				s.wait = 1.5f;
+				return true;
+			}
+
 			if (t) {
 				const V3 now = t->GetPosition(), moved = now - s.tPos;
 				s.tVel = s.haveT && moved.Length() < 200.0f ? s.tVel + (moved * (1.0f / dt) - s.tVel) * (1.0f - std::exp(-dt / 0.2f)) : V3{};
@@ -264,7 +271,7 @@ namespace SpiderFight
 				}
 				const bool arrived = state == SpiderClimb::Perch::kHolding && !SpiderClimb::Creeping(s.id);
 				s.tryT -= dt;
-				if (off && p.anchor.z - t->GetPosition().z > 60.0f && s.tryT <= 0.0f && (arrived || s.ran + SpiderClimb::Crawled(s.id) > s.minRun)) {
+				if (off && !t->IsInKillMove() && p.anchor.z - t->GetPosition().z > 60.0f && s.tryT <= 0.0f && (arrived || s.ran + SpiderClimb::Crawled(s.id) > s.minRun)) {
 					s.tryT = 0.12f;
 					Raycast::Caster r;
 					V3              to;
@@ -364,7 +371,7 @@ namespace SpiderFight
 			}
 			for (auto* a : idle) {
 				const auto* st = a->AsActorState();
-				if (SpiderClimb::Active(a->GetFormID()) || !st || st->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal || a->IsPlayerTeammate() || a->IsCommandedActor() ||
+				if (a->IsInKillMove() || SpiderClimb::Active(a->GetFormID()) || !st || st->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal || a->IsPlayerTeammate() || a->IsCommandedActor() ||
 					a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kAggression) < 1.0f) {
 					continue;
 				}

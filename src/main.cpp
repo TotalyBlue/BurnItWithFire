@@ -3,6 +3,7 @@
 // by megakuutti (GPL-3.0). Requires FluidMotionNPC. Replaces FluidMotionSpiders.
 
 #include "Config.h"
+#include "Guard.h"
 #include "Host.h"
 #include "SpiderClimb.h"
 #include "SpiderFight.h"
@@ -16,14 +17,20 @@ namespace
 
 	void OnFrame(float a_dt)
 	{
+		Guard::Enter("lurking");
 		SpiderLurk::OnFrame(a_dt);
+		Guard::Enter("fighting");
 		SpiderFight::OnFrame(a_dt);
+		Guard::Enter("climbing");
 		SpiderClimb::OnFrame(a_dt);
+		Guard::Enter("legs");
 		SpiderLegs::OnFrame(a_dt);
+		Guard::Leave();
 	}
 
 	void OnPostGraph(RE::Actor* a_actor, int a_src)
 	{
+		Guard::PostScope in;
 		SpiderLegs::Post(a_actor, a_src);
 	}
 
@@ -52,7 +59,9 @@ namespace
 			}
 			if (Host::Connect()) {
 				g_registered = Host::RegisterFrame(&OnFrame) && Host::RegisterPostGraph(&OnPostGraph);
-				if (!g_registered) {
+				if (g_registered) {
+					Guard::Start();
+				} else {
 					logger::error("SpiderPack: could not register with FluidMotionNPC - inactive");
 				}
 			}
@@ -80,6 +89,7 @@ namespace
 
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
+	Guard::KeepOldLog();
 	SKSE::Init(a_skse, { .logPattern = "[%H:%M:%S.%e] [%l] %v" });
 
 	const auto ver = a_skse->RuntimeVersion();

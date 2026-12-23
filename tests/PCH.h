@@ -18,7 +18,7 @@
 #include <unordered_map>
 #include <vector>
 using namespace std::literals;
-namespace logger { inline bool quiet=false; template<class... A> void info(std::format_string<A...> f, A&&... a){ if(quiet)return; std::cout << "    " << std::format(f, std::forward<A>(a)...) << "\n"; } }
+namespace logger { inline bool quiet=false; template<class... A> void info(std::format_string<A...> f, A&&... a){ if(quiet)return; std::cout << "    " << std::format(f, std::forward<A>(a)...) << "\n"; } template<class... A> void error(std::format_string<A...> f, A&&... a){ info(f, std::forward<A>(a)...); } }
 namespace RE {
 using FormID = std::uint32_t;
 struct NiPoint3 { float x=0,y=0,z=0;
@@ -66,7 +66,7 @@ struct Actor;struct ActorHandle{Actor*p=nullptr;NiPointer<Actor>get()const{retur
 struct Actor:TESObjectREFR{FormID id=0;NiPoint3 pos;struct{NiPoint3 angle;}data;bool dead=false,combat=false,loaded=true,mate=false;TESObjectCELL*cell=nullptr;NiAVObject node;bhkCharacterController cc;ActorState st;ActorValueOwner av;TESRace race;ActorHandle target;int started=0;float vz=0;
  struct RT{ActorHandle currentCombatTarget;};RT GetActorRuntimeData(){return{target};}
  FormID GetFormID()const{return id;}const char*GetName()const{return"Frostbite Spider";}NiPoint3 GetPosition()const{return pos;}void SetPosition(const NiPoint3&p,bool){pos=p;}void SetHeading(float y){data.angle.z=y;}
- bool IsDead()const{return dead;}bool Is3DLoaded()const{return loaded;}bool IsInRagdollState()const{return false;}bool IsInCombat()const{return combat;}bool IsPlayerTeammate()const{return mate;}bool IsCommandedActor()const{return false;}bool IsHostileToActor(Actor*){return true;}int notice=50;int RequestDetectionLevel(Actor*){return notice;}
+ bool IsDead()const{return dead;}bool Is3DLoaded()const{return loaded;}bool IsInRagdollState()const{return false;}bool kill=false;bool IsInKillMove()const{return kill;}bool IsInCombat()const{return combat;}bool IsPlayerTeammate()const{return mate;}bool IsCommandedActor()const{return false;}bool IsHostileToActor(Actor*){return true;}int notice=50;int RequestDetectionLevel(Actor*){return notice;}
  NiAVObject*Get3D(bool){return&node;}bhkCharacterController*GetCharController(){return&cc;}ActorState*AsActorState(){return&st;}ActorValueOwner*AsActorValueOwner(){return&av;}TESObjectCELL*GetParentCell(){return cell;}void GetCollisionFilterInfo(CFilter&){}
  float GetHeight()const{return 128;}float GetBoundRadius()const{return 30;}ActorHandle GetHandle(){return{this};}TESRace*GetRace(){return&race;}bool StartCombat(Actor*t){combat=true;target={t};++started;return true;}};
 struct PlayerCharacter:Actor{static inline PlayerCharacter*s=nullptr;static PlayerCharacter*GetSingleton(){return s;}};

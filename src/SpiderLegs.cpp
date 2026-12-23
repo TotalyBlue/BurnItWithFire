@@ -45,7 +45,7 @@ namespace SpiderLegs
 			RE::NiAVObject*               bone[kMaxLegs][5]{};
 			std::uint32_t                 seen = 0, postFrame = 0;
 
-			bool      init = false, havePrev = false;
+			bool      init = false, havePrev = false, killMove = false;
 			V3        prevPos{}, vel{};
 			float     prevHeading = 0, omega = 0, w = 0, offZ = 0, scale = 1.0f, logT = 0, airT = 0;
 			V3        prevFoot[kMaxLegs]{};
@@ -426,7 +426,7 @@ namespace SpiderLegs
 				if (c.omni) {
 					PatchActorMovement(a, s);
 				}
-				if (c.maxTurnDeg > 0.0f) {
+				if (c.maxTurnDeg > 0.0f && !a->IsInKillMove()) {
 					Host::SetMaxTurn(s.id, c.maxTurnDeg, 0.5f);  // FluidMotionNPC route legs turn it no faster than this
 				}
 			}
@@ -1238,6 +1238,10 @@ namespace SpiderLegs
 			World w;
 			if (!w.ray.Init(a)) {
 				continue;
+			}
+			if (const bool km = a->IsInKillMove(); km != cd.s->killMove) {
+				cd.s->killMove = km;
+				logger::info("SPIDER {:08X} '{}' killmove {}", cd.s->id, a->GetName(), km ? "starts" : "over");
 			}
 			ProbeFrame(*cd.s);
 			Update(a, *cd.s, w, a_delta, g_time, cd.d);

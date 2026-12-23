@@ -270,7 +270,7 @@ namespace SpiderClimb
 			if (a && c.perch && c.n.z < 0.75f && !a->IsDead() && !a->Is3DLoaded()) {
 				a->SetPosition(c.landing, true);  // unloaded while hanging: leave it on the floor
 			}
-			if (a && c.n.z < 0.75f && !a->IsDead()) {
+			if (a && c.n.z < 0.75f && !a->IsDead() && !a->IsInKillMove()) {
 				g_grace.push_back({ c.id, g_time + 2.5f });
 				ReleaseController(a, true);
 			}
@@ -296,6 +296,10 @@ namespace SpiderClimb
 		void Drive(RE::Actor* a, Crawler& c)
 		{
 			const V3 pos = c.Av + c.n * c.offset;
+			if (!std::isfinite(pos.x + pos.y + pos.z)) {
+				logger::error("CLIMB {:08X} '{}' bad position, skipped", c.id, c.name);
+				return;  // never hand this to the physics engine
+			}
 			a->SetPosition(pos, true);
 			if (Hor(c.fwd) > 0.3f) {
 				c.yaw = std::atan2(c.fwd.x, c.fwd.y);
@@ -571,6 +575,8 @@ namespace SpiderClimb
 				drop = "lost";
 			} else if (a->AsActorState() && a->AsActorState()->GetKnockState() != RE::KNOCK_STATE_ENUM::kNormal) {
 				drop = "knocked";
+			} else if (a->IsInKillMove()) {
+				drop = "killmove";  // the game is placing it now, don't touch it
 			} else if (c.t > cfg.maxSeconds && !c.hung) {
 				drop = "timeout";
 			} else if (Host::Traversing(c.id)) {
@@ -838,7 +844,7 @@ namespace SpiderClimb
 
 		bool Begin(RE::Actor* a, const V3& a_goal, RE::Actor* a_target, bool a_pursue, bool a_hold)
 		{
-			if (!On() || !a || !a->Is3DLoaded() || a->IsDead() || FindC(a->GetFormID()) || !SpiderLegs::Has(a->GetFormID()) ||
+			if (!On() || !a || !a->Is3DLoaded() || a->IsDead() || a->IsInKillMove() || FindC(a->GetFormID()) || !SpiderLegs::Has(a->GetFormID()) ||
 				Host::Traversing(a->GetFormID())) {
 				return false;
 			}
@@ -1222,7 +1228,7 @@ namespace SpiderClimb
 		}
 		for (auto it = g_grace.begin(); it != g_grace.end();) {
 			auto* ref = RE::TESForm::LookupByID<RE::Actor>(it->id);
-			if (g_time > it->until || !ref || ref->IsDead()) {
+			if (g_time > it->until || !ref || ref->IsDead() || ref->IsInKillMove()) {
 				it = g_grace.erase(it);
 				continue;
 			}

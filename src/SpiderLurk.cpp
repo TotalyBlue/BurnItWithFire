@@ -106,7 +106,7 @@ namespace SpiderLurk
 
 		bool Eligible(RE::Actor* a, RE::PlayerCharacter* a_player)
 		{
-			if (!OurKind(a, a_player) || a->IsInCombat() || a->IsInRagdollState() || !SpiderLegs::Has(a->GetFormID()) || SpiderClimb::Active(a->GetFormID())) {
+			if (!OurKind(a, a_player) || a->IsInCombat() || a->IsInRagdollState() || a->IsInKillMove() || !SpiderLegs::Has(a->GetFormID()) || SpiderClimb::Active(a->GetFormID())) {
 				return false;
 			}
 			const V3 d = a->GetPosition() - g_playerPos;
@@ -530,7 +530,7 @@ namespace SpiderLurk
 				m.hp = hp;
 				m.hpMax = (std::max)(m.hpMax, hp);
 				if (was < 0.0f || hp >= was - 1.0f || !a->IsInCombat() || m.flees >= cfg.maxFlees || g_time - m.fleeT < cfg.fleeCooldown || SpiderClimb::Active(id) ||
-					!SpiderLegs::Has(id) || a->IsInRagdollState()) {
+					!SpiderLegs::Has(id) || a->IsInRagdollState() || a->IsInKillMove()) {
 					continue;
 				}
 				// A hard hit, or getting low.
