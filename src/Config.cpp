@@ -69,7 +69,6 @@ namespace Config
 			spf("fBackSpeed", sp.backSpeed);
 			spf("fFitMaxDeg", sp.fitMaxDeg);
 			spf("fFitWarnSec", sp.fitWarnSec);
-			sp.anySkeleton = ini.GetBoolValue("Spider", "bAnySkeleton", sp.anySkeleton);
 			sp.races = SplitList(ini.GetValue("Spider", "sRaces", "Spider"));
 			sp.excludeRaces = SplitList(ini.GetValue("Spider", "sExcludeRaces", ""));
 			sp.log = ini.GetBoolValue("Spider", "bLog", sp.log);
@@ -116,8 +115,8 @@ namespace Config
 			luf("fPatience", lu.patience);
 			luf("fCooldown", lu.cooldown);
 			luf("fCeilStand", lu.ceilStand);
-			lu.races = SplitList(ini.GetValue("Lurk", "sRaces", "Spider"));
-			lu.excludeRaces = SplitList(ini.GetValue("Lurk", "sExcludeRaces", "Giant,Dwarven,Dwemer,ExpSpider"));
+			lu.races = SplitList(ini.GetValue("Lurk", "sRaces", "Frostbite"));
+			lu.excludeRaces = SplitList(ini.GetValue("Lurk", "sExcludeRaces", "Giant"));
 			lu.log = ini.GetBoolValue("Lurk", "bLog", lu.log);
 		}
 

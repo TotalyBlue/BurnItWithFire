@@ -42,11 +42,6 @@ namespace SpiderClimb
 			bool            topOn = false;       // climbing its wall, aiming for a_top
 			V3              top{};
 			V3              landing{};
-			bool            lipOn = false;       // chasing: climbing out and over an overhang
-			V3              lipDir{};            // away from the wall below it
-			float           lipT = 0.0f, lipScanT = -9.0f;
-			float                            arc = 0;  // distance crawled
-			std::vector<std::pair<V3, float>> trail;    // surfaces it was on, and where along the way
 		};
 
 		std::vector<Crawler>                  g_c;
@@ -167,7 +162,7 @@ namespace SpiderClimb
 			const V3&   A = c.A;
 			const V3&   n = c.nT;
 			// Lurkers may always use ceilings. (-1.01: a flat ceiling normal can be a hair below -1.)
-			const float minNz = c.perch || c.lipOn || cfg.maxAngleDeg >= 179.0f ? -1.01f : std::cos(cfg.maxAngleDeg * kDeg);
+			const float minNz = c.perch || cfg.maxAngleDeg >= 179.0f ? -1.01f : std::cos(cfg.maxAngleDeg * kDeg);
 			auto cast = [&](const V3& from, const V3& to, Raycast::Hit& hit) {
 				if (!r.CastSolid(from, to, hit) || Raycast::IsActorRef(hit.ref)) {
 					return false;
@@ -327,7 +322,7 @@ namespace SpiderClimb
 			}
 			m.failT = g_time;
 			c.descending = true;
-			c.viaOn = c.topOn = c.lipOn = false;
+			c.viaOn = c.topOn = false;
 			c.descT = c.t;
 			c.pursue = false;
 			c.hold = false;
@@ -408,46 +403,6 @@ namespace SpiderClimb
 			return true;
 		}
 
-		// Chasing, and the wall ends at the underside of a ledge: is there an outer edge close by to climb around?
-		// (Not if it is just the ceiling of the room, with the target on another floor.)
-		void FindLip(Crawler& c, const Raycast::Caster& r, const RE::Actor* a_target)
-		{
-			const float sc = c.scale;
-			if (c.lipOn) {
-				if (c.nT.z > 0.6f || c.t - c.lipT > 6.0f) {
-					c.lipOn = false;
-				}
-				return;
-			}
-			if (std::fabs(c.nT.z) > 0.6f || c.t - c.lipScanT < 0.15f || a_target->GetPosition().z < c.A.z) {
-				return;
-			}
-			c.lipScanT = c.t;
-			const V3     out = Norm(V3{ c.nT.x, c.nT.y, 0.0f }, c.nT), up{ 0, 0, 1 };
-			const V3     from = c.A + out * (15.0f * sc);
-			Raycast::Hit u;
-			if (!r.CastSolid(from, from + up * (70.0f * sc), u) || Raycast::IsActorRef(u.ref) || u.normal.z > -0.5f) {
-				return;
-			}
-			const V3 under = u.point - up * (12.0f * sc);
-			for (float k = 25.0f; k <= 300.0f; k += 25.0f) {
-				Raycast::Hit h;
-				const V3     p = under + out * (k * sc);
-				if (r.CastSolid(under, p, h) && !Raycast::IsActorRef(h.ref)) {
-					return;
-				}
-				if (!r.CastSolid(p, p + up * (200.0f * sc), h) || Raycast::IsActorRef(h.ref)) {
-					c.lipOn = true;
-					c.lipDir = out;
-					c.lipT = c.t;
-					if (Config::Get().climb.log) {
-						logger::info("CLIMB {:08X} '{}' overhang above, climbing out over its edge ({:.0f} away)", c.id, c.name, k * sc);
-					}
-					return;
-				}
-			}
-		}
-
 		bool UpdateOne(Crawler& c, float dt)
 		{
 			const auto& cfg = Config::Get().climb;
@@ -512,13 +467,7 @@ namespace SpiderClimb
 			const V3    d = c.goal - c.A;
 			const float dist3 = d.Length();
 			const float stop = c.pursue ? cfg.stopDist * sc : 18.0f * sc;
-			if (c.pursue && tgt && !c.descending) {
-				FindLip(c, r, tgt);
-			}
-			// Close to the target but still on the wall below it is not there yet: it used to stop right under the
-			// ledge the target stood on.
-			const bool below = c.pursue && tgt && c.nT.z < 0.7f && c.A.z < tgt->GetPosition().z;
-			c.arrived = dist3 <= stop && !below;
+			c.arrived = dist3 <= stop;
 			c.hung = c.hung || (c.perch && c.arrived);
 			if (c.arrived && !c.hold && (!c.pursue || c.n.z > 0.85f)) {
 				End(c, a, c.pursue ? "arrived" : "done");
@@ -543,9 +492,6 @@ namespace SpiderClimb
 				SeekWall(c, r, tgt);
 			}
 			V3       m = DesiredDir(c.viaOn ? c.via - c.A : c.topOn ? c.top - c.A : d, c.nT, c.fwd);
-			if (c.lipOn) {
-				m = OnPlane(c.nT.z < -0.5f ? c.lipDir : V3{ 0, 0, 1 }, c.nT, m);
-			}
 			V3 corr{};
 			{
 				V3          sep{};
@@ -594,9 +540,6 @@ namespace SpiderClimb
 			if (c.perch && !c.arrived) {
 				want = (std::max)(want, 40.0f * sc);  // the slow-down above reaches 0 just short of the spot
 			}
-			if (below) {
-				want = (std::max)(want, 0.5f * cfg.speed);
-			}
 			c.speed = want > c.speed ? (std::min)(want, c.speed + cfg.accel * dt) : (std::max)(want, c.speed - 2.0f * cfg.accel * dt);
 
 			if (c.speed > 1.0f) {
@@ -640,13 +583,6 @@ namespace SpiderClimb
 						c.prevN = c.nT;
 						c.flipT = c.t;
 						c.flip += 1.0f;
-					}
-					c.arc += (st.A - c.A).Length();
-					if (c.trail.empty() || c.trail.back().first.Dot(c.nT) < 0.95f || c.arc - c.trail.back().second > 60.0f * sc) {
-						c.trail.emplace_back(c.nT, c.arc);
-						if (c.trail.size() > 16) {
-							c.trail.erase(c.trail.begin());
-						}
 					}
 					c.A = st.A;
 					c.nT = st.n;
@@ -827,12 +763,6 @@ namespace SpiderClimb
 	}
 
 	bool Enabled() { return On(); }
-
-	bool CameFrom(RE::FormID a_id, const RE::NiPoint3& a_n, float a_within)
-	{
-		const Crawler* c = FindC(a_id);
-		return c && std::ranges::any_of(c->trail, [&](const auto& t) { return c->arc - t.second < a_within && t.first.Dot(a_n) > 0.7f && t.first.Dot(c->nT) < 0.9f; });
-	}
 
 	bool Crawlable(const Raycast::Hit& a_hit)
 	{

@@ -32,7 +32,6 @@ namespace SpiderClimb
 	Perch PerchState(RE::FormID a_id);
 	void  Drop(RE::FormID a_id);  // let go of the wall or ceiling and fall (no fall damage)
 	void  OnSave();
-	bool  CameFrom(RE::FormID a_id, const RE::NiPoint3& a_n, float a_within);  // crawled on a surface facing a_n just now
 	bool  Crawlable(const Raycast::Hit& a_hit);  // static surface a spider may crawl on (not trees, cages, actors)
 
 	bool GoTo(RE::Actor* a_actor, const RE::NiPoint3& a_goal, bool a_hold);
