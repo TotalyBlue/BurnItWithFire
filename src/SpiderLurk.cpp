@@ -27,6 +27,7 @@ namespace SpiderLurk
 			V3              normal{ 0, 0, -1 };
 			float           moveT = 0;       // when it may move again
 			bool            fled = false;    // ran up here because it was hurt
+			float           askT = 0, knownT = -99.0f;  // last asked whether it notices the player, last time it did
 			int             bolts = 0;       // times it has scuttled off after being hit up here
 		};
 
@@ -128,6 +129,22 @@ namespace SpiderLurk
 		float Patience(const Lurker& l) { return l.fled ? Config::Get().lurk.fleeRest : Config::Get().lurk.patience; }
 		bool  Closing(const Lurker& l) { return l.fightT > Patience(l); }
 
+		// Does it know the player is there? The game's own detection: sight, sound, sneaking. Remembered for a while.
+		bool Knows(const Lurker& l) { return g_time - l.knownT < Config::Get().lurk.memory; }
+		void Notice(RE::Actor* a, Lurker& l, RE::PlayerCharacter* a_player)
+		{
+			if (g_time < l.askT) {
+				return;
+			}
+			l.askT = g_time + 0.4f;
+			if (a->IsInCombat() || a->RequestDetectionLevel(a_player) > 0) {
+				if (!Knows(l) && l.holding && Log()) {
+					logger::info("LURK {:08X} '{}' notices the player ({:.0f} away)", l.id, l.name, (g_playerPos - l.plan.spot).Length());
+				}
+				l.knownT = g_time;
+			}
+		}
+
 		float ScaleOf(RE::Actor* a)
 		{
 			const auto* root = a->Get3D(false);
@@ -161,6 +178,10 @@ namespace SpiderLurk
 				l.fightT = 0.0f;
 			}
 
+			if (!Knows(l)) {
+				l.nearest = l.lastThen = 1e9f;
+				return nullptr;
+			}
 			const float drop = l.plan.spot.z - g_playerPos.z;
 			if (drop < 0.5f * cfg.minHeight || a_player->IsDead() || g_time - g_dropT < cfg.dropGap) {
 				return nullptr;
@@ -196,7 +217,8 @@ namespace SpiderLurk
 			const auto& cfg = Config::Get().lurk;
 			const V3    to = g_playerPos - l.plan.spot;
 			const float now = std::hypot(to.x, to.y);
-			if (now < cfg.stalkRange && !a_player->IsDead()) {
+			const bool  knows = Knows(l) && now < cfg.stalkRange && !a_player->IsDead();
+			if (knows) {
 				SpiderClimb::LookAt(l.id, g_playerPos);
 			}
 			if (SpiderClimb::Creeping(l.id) || g_time < l.moveT || g_job) {
@@ -204,7 +226,7 @@ namespace SpiderLurk
 			}
 			const float stop = Closing(l) ? 0.0f : cfg.stalkStop;
 			const bool  isNear = now < stop + 90.0f;
-			const bool  after = cfg.stalk && now < cfg.stalkRange && !isNear && !a_player->IsDead();
+			const bool  after = cfg.stalk && knows && !isNear;
 			if (after) {
 				StartSearch(Want::kStalk, a, l);
 			} else if (cfg.idle && !Closing(l)) {
@@ -259,6 +281,7 @@ namespace SpiderLurk
 				l.plan.spot = at.anchor;
 				l.normal = at.normal;
 			}
+			Notice(a, l, a_player);
 			const char* why = DropReason(a, l, a_player, a_dt);
 			if (!why) {
 				Roam(a, l, a_player);
@@ -353,14 +376,17 @@ namespace SpiderLurk
 						if (n.n.z > 0.35f || up < low || up > top || crowded(n.p) || side(n.p) < 350.0f) {
 							return 1e9f;
 						}
-						return 0.4f * std::fabs(up - mid) + 0.25f * n.g + 0.15f * side(n.p) + ((n.n.z < -0.6f) == wall ? 250.0f : 0.0f);
+						return 0.4f * std::fabs(up - mid) + 0.25f * n.g + ((n.n.z < -0.6f) == wall ? 250.0f : 0.0f);
 					};
 				}
 			} else {
 				const float stop = Closing(l) ? 0.0f : cfg.stalkStop;
-				const float low = player.z + (std::max)(120.0f, 0.6f * cfg.minHeight) * sc, top = player.z + cfg.maxHeight + 500.0f;
+				// Height above the player if it is after them, otherwise above the floor below it.
+				const bool  knows = Knows(l);
+				const float ground = knows ? player.z : l.plan.landing.z;
+				const float low = ground + (std::max)(120.0f, 0.6f * cfg.minHeight) * sc, top = ground + cfg.maxHeight + 500.0f;
 				const auto  place = [=](const SpiderPath::Node& n) { return n.n.z < 0.35f && n.p.z > low && n.p.z < top && !crowded(n.p); };
-				if (!Closing(l)) {
+				if (knows && !Closing(l)) {
 					// Not across the player's head on the way: that would set off the drop.
 					const float keep = (std::min)(cfg.trigger + 70.0f, side(from) - 5.0f);
 					q.allow = [=](const V3& p) { return side(p) >= keep; };
@@ -377,10 +403,10 @@ namespace SpiderLurk
 					q.good = 25.0f + 0.1f * cfg.stalkMove;
 				} else {
 					const bool  bolt = a_want == Want::kBolt;
-					const float want = bolt ? 280.0f + 200.0f * Roll() : 60.0f + 160.0f * Roll();
+					const float want = bolt ? 280.0f + 200.0f * Roll() : knows ? 60.0f + 160.0f * Roll() : 80.0f + 470.0f * Roll() * Roll();
 					const float ang = 2.0f * kPi * Roll();
 					const V3    to = from + (OnSurface(V3{ std::sin(ang), std::cos(ang), Roll() - 0.5f }, l.normal)) * want;
-					const float keep = side(from) < cfg.stalkRange && !bolt ? stop - 60.0f : 0.0f;  // don't wander onto the player
+					const float keep = knows && side(from) < cfg.stalkRange && !bolt ? stop - 60.0f : 0.0f;  // don't wander onto the player
 					q.maxLength = want * 1.6f;
 					q.maxNodes = 160;
 					q.toward = [to](const SpiderPath::Node& n) { return (n.p - to).Length(); };
@@ -395,7 +421,7 @@ namespace SpiderLurk
 		{
 			const auto& cfg = Config::Get().lurk;
 			auto&       s = *j.search;
-			auto        path = s.Found() ? s.Path() : std::vector<V3>{};
+			auto        path = s.Found() ? s.Path() : std::vector<SpiderClimb::Way>{};
 			const auto  it = std::ranges::find(g_l, j.id, &Lurker::id);
 			const bool  up = j.want == Want::kPerch || j.want == Want::kFlee;
 			if (up) {
@@ -417,9 +443,9 @@ namespace SpiderLurk
 				l.id = j.id;
 				l.name = a->GetName() ? a->GetName() : "";
 				l.fled = j.want == Want::kFlee;
-				l.plan.spot = l.plan.goal = path.back();
+				l.plan.spot = l.plan.goal = path.back().p;
 				l.plan.landing = s.landing;
-				l.plan.height = path.back().z - s.landing.z;
+				l.plan.height = path.back().p.z - s.landing.z;
 				if (Log()) {
 					logger::info("LURK {:08X} '{}' {} a {} {:.0f} up, {:.0f} to crawl ({} rays)", l.id, l.name, l.fled ? "hurt, runs up" : "heads for", s.Best().n.z < -0.6f ? "ceiling" : "wall",
 						l.plan.height, s.Best().g, s.Rays());
@@ -456,7 +482,7 @@ namespace SpiderLurk
 			} else {
 				speed *= closing ? 1.8f : 1.0f + 0.7f * Clamp((away - 600.0f) / 600.0f, 0.0f, 1.0f);
 			}
-			l.plan.goal = path.back();
+			l.plan.goal = path.back().p;
 			l.moveT += s.Best().g / speed;
 			if (j.want != Want::kIdle && Log()) {
 				logger::info("LURK {:08X} '{}' {} {:.0f} along the {} (player {:.0f} away{})", l.id, l.name, j.want == Want::kBolt ? "hit, scuttles" : "creeps", s.Best().g,
@@ -571,7 +597,7 @@ namespace SpiderLurk
 				const float sc = ScaleOf(a);
 				Lurker      l;
 				m.wall = Roll() * 100.0f < cfg.wallShare;
-				const bool quick = !m.wall && FindSpot(r, a->GetPosition(), sc, g_playerPos, taken, l.plan) &&
+				const bool quick = !m.wall && FindSpot(r, a->GetPosition(), sc, a->GetPosition(), taken, l.plan) &&
 				                   SpiderClimb::PerchAt(a, l.plan.spot, l.plan.via, l.plan.top, l.plan.landing);
 				if (!quick) {
 					// No plain way up to a plain ceiling: look for any way up to any wall or ceiling.

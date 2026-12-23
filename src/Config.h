@@ -83,6 +83,7 @@ namespace Config
 		float stalkSpeed = 170.0f;
 		float stalkMove = 700.0f;    // longest crawl in one go
 		float stalkPause = 1.0f;     // average seconds between moves
+		float memory = 6.0f;         // seconds it still knows about the player after losing them
 		bool  idle = true;           // hanging spiders shuffle about now and then
 		float idlePause = 6.0f;
 		float wallShare = 40.0f;     // percent that would rather hang on a wall than on the ceiling
@@ -110,13 +111,13 @@ namespace Config
 		std::vector<std::string> rushRaces;   // these rush over walls and ceilings
 		float                    rushSpeed = 420.0f;
 		float                    rushWeave = 35.0f;   // degrees left and right of its line
-		float                    rushEvery = 7.0f;    // seconds on the ground between rushes
+		float                    rushEvery = 4.0f;    // seconds on the ground between rushes
 		float                    rushMax = 14.0f;     // longest time on the walls per rush
-		float                    dropRange = 240.0f;  // lets go this close to its target (sideways)
+		float                    leapRange = 700.0f;  // jumps at its target from this far (sideways)
 		float                    knockOff = 12.0f;    // a hit for this percent of its health knocks it off
 		float                    aggression = 1.0f;   // 0 = the game's own combat style, 1 = all out
 		float                    runSpeed = 1.25f;    // run speed of the smaller spiders
-		float                    alert = 1200.0f;     // spiders this close join each other's fights
+		float                    alert = 600.0f;      // spiders this close, and in sight, join each other's fights
 		bool                     log = true;
 	};
 

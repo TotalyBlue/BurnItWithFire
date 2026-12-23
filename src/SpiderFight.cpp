@@ -20,7 +20,10 @@ namespace SpiderFight
 			bool            up = false;      // on its way over the walls
 			bool            hanging = false; // got to the end of a stretch at least once
 			float           wait = 1.0f;     // on the ground: until the next rush
-			float           upT = 0;
+			float           upT = 0, tryT = 0, minRun = 500.0f, ran = 0;
+			int             stretches = 0;
+			V3              tPos{}, tVel{};
+			bool            haveT = false;
 			float           hp = -1.0f, hpMax = 1.0f;
 			float           seen = 0;
 			std::unique_ptr<SpiderPath::Search> search;
@@ -67,6 +70,13 @@ namespace SpiderFight
 			if (SpiderClimb::Pose p; s.up && SpiderClimb::Get(s.id, p)) {
 				q.start = p.anchor;
 				q.n = p.normal;
+				// Still running: look for the way on from where this one ends, so it never has to stop.
+				SpiderClimb::Way end;
+				float            left = 0.0f;
+				if (SpiderClimb::PathEnd(s.id, end, left)) {
+					q.start = end.p;
+					q.n = end.n;
+				}
 			} else {
 				const V3     pos = a->GetPosition();
 				Raycast::Hit h;
@@ -90,9 +100,9 @@ namespace SpiderFight
 				}
 			}
 			const V3    goal = a_target->GetPosition(), from = q.start;
-			const float now = Side(from, goal), reach = cfg.dropRange;
+			const float now = Side(from, goal), reach = cfg.leapRange;
 			const bool  ground = !s.up;
-			const float detour = ground && now < 500.0f ? 450.0f * sc : 0.0f;  // right next to it: up and around, not straight back down
+			const float detour = ground ? (now < 500.0f ? 850.0f : 300.0f) + 500.0f * Roll() : 550.0f + 400.0f * Roll();  // up and around, not straight back down
 			q.floorLength = ground ? 900.0f : 0.0f;
 			q.maxLength = 3200.0f;
 			q.maxNodes = 600;
@@ -115,12 +125,14 @@ namespace SpiderFight
 			};
 			q.score = [=](const SpiderPath::Node& n) {
 				const float up = n.p.z - goal.z, d = Side(n.p, goal);
-				if (n.n.z > 0.35f || up < 90.0f || up > 1100.0f || (d > reach && d > now - 150.0f)) {
+				if (n.n.z > 0.35f || up < 70.0f || up > 1100.0f || (d > reach && d > now - 150.0f)) {
 					return 1e9f;
 				}
-				return std::fabs(d - 0.5f * reach) + (n.n.z < -0.6f ? 0.0f : 40.0f) + (std::max)(0.0f, detour - n.len);
+				return 0.5f * std::fabs(d - 0.55f * reach) + (d > reach ? 250.0f : 0.0f) + (std::max)(0.0f, detour - n.len);
 			};
-			q.valid = [sc](const Raycast::Caster& ray, const SpiderPath::Node& n, V3& land) { return SpiderPath::Roomy(ray, n, sc, land); };
+			q.valid = [=](const Raycast::Caster& ray, const SpiderPath::Node& n, V3& land) {
+				return SpiderPath::Roomy(ray, n, (std::min)(sc, 1.4f), land) && (Side(n.p, goal) > reach || Clear(ray, n.p + n.n * 45.0f, goal + V3{ 0, 0, 60.0f }));
+			};
 			s.search = std::make_unique<SpiderPath::Search>(std::move(q));
 		}
 
@@ -128,11 +140,17 @@ namespace SpiderFight
 		{
 			const auto& cfg = Config::Get().fight;
 			const auto  search = std::move(s.search);
-			auto        path = search->Found() ? search->Path() : std::vector<V3>{};
+			auto        path = search->Found() ? search->Path() : std::vector<SpiderClimb::Way>{};
 			const float speed = cfg.rushSpeed * (0.9f + 0.2f * Roll());
 			if (path.empty()) {
 				if (Log()) {
 					logger::info("FIGHT {:08X} '{}' no way over the walls to its target ({} places, {} rays)", s.id, a->GetName(), search->Nodes(), search->Rays());
+				}
+				SpiderClimb::Way end;
+				float            left = 0.0f;
+				if (s.up && SpiderClimb::PathEnd(s.id, end, left)) {
+					s.ran = 9999.0f;  // finish this stretch, then jump
+					return;
 				}
 				if (s.up) {
 					SpiderClimb::Drop(s.id);
@@ -140,13 +158,17 @@ namespace SpiderFight
 				Rest(s, s.up ? cfg.rushEvery : 4.0f);
 				return;
 			}
-			if (s.up) {
+			const bool joined = s.up && SpiderClimb::Extend(s.id, path, search->landing);
+			if (joined) {
+			} else if (s.up) {
 				SpiderClimb::Creep(s.id, std::move(path), search->landing, speed);
 			} else if (!SpiderClimb::PerchPath(a, std::move(path), search->landing, speed)) {
 				Rest(s, 2.0f);
 				return;
 			}
-			SpiderClimb::Weave(s.id, cfg.rushWeave);
+			if (!joined) {
+				SpiderClimb::Weave(s.id, cfg.rushWeave);
+			}
 			if (Log()) {
 				logger::info("FIGHT {:08X} '{}' {} {:.0f} over the {} ({} rays)", s.id, a->GetName(), s.up ? "runs on," : "rushes,", search->Best().len,
 					search->Best().n.z < -0.6f ? "ceiling" : "wall", search->Rays());
@@ -154,8 +176,36 @@ namespace SpiderFight
 			if (!s.up) {
 				s.up = true;
 				s.hanging = false;
-				s.upT = 0.0f;
+				s.upT = s.ran = 0.0f;
+				s.stretches = 0;
+				s.minRun = 1000.0f + 1100.0f * Roll();
 			}
+			++s.stretches;
+		}
+
+		// Somewhere on the floor beside the target that it can jump to from here.
+		bool Landing(const Rusher& s, const Raycast::Caster& r, const V3& a_from, const V3& a_n, const V3& a_goal, float a_sc, V3& a_to)
+		{
+			const V3    t = a_goal + V3{ s.tVel.x, s.tVel.y, 0.0f } * 0.45f;
+			const float d = Side(a_from, t), base = std::atan2(a_from.x - t.x, a_from.y - t.y), gap = 75.0f + 35.0f * a_sc;
+			if (d > Config::Get().fight.leapRange || d < 60.0f) {
+				return false;
+			}
+			for (const float off : { 0.0f, 0.6f, -0.6f, 1.2f, -1.2f, 2.0f, -2.0f }) {
+				const V3     p = t + V3{ std::sin(base + off), std::cos(base + off), 0.0f } * gap;
+				Raycast::Hit h;
+				if (!r.CastSolid(p + V3{ 0, 0, 90.0f }, p - V3{ 0, 0, 160.0f }, h) || Raycast::IsActorRef(h.ref) || h.normal.z < 0.6f) {
+					continue;
+				}
+				const V3 to = h.point;
+				// It sinks faster and faster, so check the bend as well as the line.
+				const V3 out = a_from + a_n * (35.0f * a_sc), mid = out + (to - out) * 0.5f + V3{ 0, 0, 0.17f * (out.z - to.z) }, end = to + V3{ 0, 0, 35.0f * a_sc };
+				if (Clear(r, out, mid) && Clear(r, mid, end)) {
+					a_to = to;
+					return true;
+				}
+			}
+			return false;
 		}
 
 		void LetGo(Rusher& s, RE::Actor* a, const char* a_why)
@@ -180,8 +230,18 @@ namespace SpiderFight
 			s.hp = hp;
 			s.hpMax = (std::max)(s.hpMax, hp);
 
+			if (t) {
+				const V3 now = t->GetPosition(), moved = now - s.tPos;
+				s.tVel = s.haveT && moved.Length() < 200.0f ? s.tVel + (moved * (1.0f / dt) - s.tVel) * (1.0f - std::exp(-dt / 0.2f)) : V3{};
+				s.tPos = now;
+				s.haveT = true;
+			}
+
 			if (s.up) {
 				s.upT += dt;
+				if (SpiderClimb::Leaping(s.id)) {
+					return true;
+				}
 				const auto state = SpiderClimb::PerchState(s.id);
 				if (state == SpiderClimb::Perch::kNone) {
 					Rest(s, cfg.rushEvery);  // fell, got stuck, was knocked off
@@ -202,17 +262,37 @@ namespace SpiderFight
 					LetGo(s, a, "long enough");
 					return true;
 				}
-				const V3    tp = t->GetPosition();
-				const float d = Side(p.anchor, tp), up = p.anchor.z - tp.z;
-				const bool  arrived = state == SpiderClimb::Perch::kHolding && !SpiderClimb::Creeping(s.id);
-				if (off && up > 60.0f && d < (arrived ? cfg.dropRange : 0.45f * cfg.dropRange) && s.upT > 0.8f) {
+				const bool arrived = state == SpiderClimb::Perch::kHolding && !SpiderClimb::Creeping(s.id);
+				s.tryT -= dt;
+				if (off && p.anchor.z - t->GetPosition().z > 60.0f && s.tryT <= 0.0f && (arrived || s.ran + SpiderClimb::Crawled(s.id) > s.minRun)) {
+					s.tryT = 0.12f;
 					Raycast::Caster r;
-					if (r.Init(a) && Clear(r, V3(p.anchor) + V3(p.normal) * 30.0f, tp + V3{ 0, 0, 60.0f })) {
-						LetGo(s, a, "on its target");
+					V3              to;
+					if (r.Init(a) && Landing(s, r, p.anchor, p.normal, t->GetPosition(), ScaleOf(a), to)) {
+						if (Log()) {
+							logger::info("FIGHT {:08X} '{}' leaps at its target from {:.0f} away, {:.0f} up, after {:.1f}s", s.id, a->GetName(), Side(p.anchor, t->GetPosition()),
+								p.anchor.z - to.z, s.upT);
+						}
+						SpiderClimb::Leap(s.id, to);
 						return true;
 					}
 				}
+				if (!arrived && !s.search && s.stretches < 4 && s.ran < 9000.0f) {
+					SpiderClimb::Way end;
+					float            left = 0.0f;
+					if (SpiderClimb::PathEnd(s.id, end, left) && left < 380.0f && SpiderClimb::Crawled(s.id) + left < s.minRun && end.n.z < 0.35f) {
+						Raycast::Caster r;
+						if (r.Init(a)) {
+							StartSearch(s, a, t, r);
+						}
+					}
+				}
 				if (arrived && !s.search) {
+					if (s.stretches >= 4) {
+						LetGo(s, a, "can't get at its target from the walls");
+						return true;
+					}
+					s.ran = 9999.0f;
 					Raycast::Caster r;
 					if (r.Init(a)) {
 						StartSearch(s, a, t, r);
@@ -290,7 +370,9 @@ namespace SpiderFight
 				}
 				for (auto& [f, t] : fighting) {
 					const V3 d = f->GetPosition() - a->GetPosition();
-					if (d.Length() < cfg.alert && std::fabs(d.z) < 400.0f && !f->IsPlayerTeammate() && !f->IsCommandedActor() && a->IsHostileToActor(t)) {
+					Raycast::Caster r;
+					if (d.Length() < cfg.alert && !f->IsPlayerTeammate() && !f->IsCommandedActor() && a->IsHostileToActor(t) && r.Init(a) &&
+						Clear(r, a->GetPosition() + V3{ 0, 0, 50.0f }, f->GetPosition() + V3{ 0, 0, 50.0f })) {
 						if (Log()) {
 							logger::info("FIGHT {:08X} '{}' joins the fight of {:08X}, {:.0f} away", a->GetFormID(), a->GetName(), f->GetFormID(), d.Length());
 						}

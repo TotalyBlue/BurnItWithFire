@@ -23,17 +23,21 @@ namespace SpiderTemper
 				return;
 			}
 			g_found = true;
-			std::unordered_set<RE::TESCombatStyle*> spiders, others;
+			// (Spawn lists use placeholder races, so a few users that don't look like spiders are fine.)
+			std::unordered_map<RE::TESCombatStyle*, std::pair<int, int>> users;
 			for (auto* npc : dh->GetFormArray<RE::TESNPC>()) {
 				if (npc && npc->combatStyle) {
-					(npc->race && SpiderLegs::RaceMatches(npc->race, { "Frostbite" }) ? spiders : others).insert(npc->combatStyle);
+					auto& u = users[npc->combatStyle];
+					(npc->race && SpiderLegs::RaceMatches(npc->race, { "Frostbite" }) ? u.first : u.second)++;
 				}
 			}
-			for (auto* s : spiders) {
-				const char* id = s->GetFormEditorID();
-				if (others.contains(s)) {
-					logger::info("FIGHT combat style {:08X} '{}' is shared with other creatures: left alone", s->GetFormID(), id ? id : "");
-				} else {
+			for (auto& [s, u] : users) {
+				if (u.first == 0) {
+					continue;
+				}
+				const bool ours = u.first > u.second;
+				logger::info("FIGHT combat style {:08X}: {} spiders, {} others - {}", s->GetFormID(), u.first, u.second, ours ? "made aggressive" : "left alone");
+				if (ours) {
 					g_saved[s] = { s->generalData, s->closeRangeData, s->longRangeData };
 				}
 			}

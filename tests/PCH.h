@@ -46,9 +46,15 @@ struct TESHavokUtilities{static TESObjectREFR*FindCollidableRef(const hkpCollida
 struct CFilter{std::uint32_t filter=0;};
 struct bhkPickData{struct{hkVector4 from,to;CFilter filterInfo;}rayInput;struct{bool hit=false;float hitFraction=1;hkVector4 normal;const hkpCollidable*rootCollidable=nullptr;bool HasHit()const{return hit;}}rayOutput;};
 struct Tri{NiPoint3 a,b,c,n;hkpCollidable*body;};
-struct bhkWorld{std::vector<Tri> tris;long casts=0;static float GetWorldScale(){return 1.0f;}
+// Bounding boxes over the triangles, for scenes with many of them.
+struct Bvh{struct N{NiPoint3 lo,hi;int l=-1,r=-1,a=0,b=0;};std::vector<N> n;std::vector<int> id;
+ int make(const std::vector<Tri>&t,int a,int b){N x;x.lo={1e9f,1e9f,1e9f};x.hi={-1e9f,-1e9f,-1e9f};x.a=a;x.b=b;for(int i=a;i<b;i++)for(auto*p:{&t[id[i]].a,&t[id[i]].b,&t[id[i]].c})for(int k=0;k<3;k++){x.lo[k]=std::min(x.lo[k],(*p)[k]);x.hi[k]=std::max(x.hi[k],(*p)[k]);}
+  int me=(int)n.size();n.push_back(x);if(b-a>6){auto d=x.hi-x.lo;int k=d.x>d.y?(d.x>d.z?0:2):(d.y>d.z?1:2);int m=(a+b)/2;std::nth_element(id.begin()+a,id.begin()+m,id.begin()+b,[&](int p,int q){return t[p].a[k]+t[p].b[k]+t[p].c[k]<t[q].a[k]+t[q].b[k]+t[q].c[k];});int l=make(t,a,m),r=make(t,m,b);n[me].l=l;n[me].r=r;}return me;}
+ void build(const std::vector<Tri>&t){n.clear();id.resize(t.size());for(int i=0;i<(int)t.size();i++)id[i]=i;make(t,0,(int)t.size());}
+ template<class F>void visit(const NiPoint3&o,const NiPoint3&d,const float&best,F f)const{int st[64],s=0;st[s++]=0;while(s){const N&x=n[st[--s]];float a=0,b=best;for(int k=0;k<3;k++){float inv=1/(std::fabs(d[k])<1e-9f?1e-9f:d[k]),p=(x.lo[k]-.01f-o[k])*inv,q=(x.hi[k]+.01f-o[k])*inv;if(p>q)std::swap(p,q);a=std::max(a,p);b=std::min(b,q);}if(a>b)continue;if(x.l<0)for(int i=x.a;i<x.b;i++)f(id[i]);else{st[s++]=x.l;st[s++]=x.r;}}}};
+struct bhkWorld{std::vector<Tri> tris;std::shared_ptr<Bvh> bvh;long casts=0;static float GetWorldScale(){return 1.0f;}
  void PickObject(bhkPickData&d){++casts;NiPoint3 o{d.rayInput.from.v[0],d.rayInput.from.v[1],d.rayInput.from.v[2]},e{d.rayInput.to.v[0],d.rayInput.to.v[1],d.rayInput.to.v[2]};auto dir=e-o;
-  for(auto&t:tris){auto e1=t.b-t.a,e2=t.c-t.a,p=dir.Cross(e2);float det=e1.Dot(p);if(std::fabs(det)<1e-9f)continue;auto s=o-t.a;float u=s.Dot(p)/det;if(u<0||u>1)continue;auto q=s.Cross(e1);float v=dir.Dot(q)/det;if(v<0||u+v>1)continue;float f=e2.Dot(q)/det;if(f<0||f>d.rayOutput.hitFraction)continue;d.rayOutput.hit=true;d.rayOutput.hitFraction=f;d.rayOutput.normal={t.n.x,t.n.y,t.n.z,0};d.rayOutput.rootCollidable=t.body;}}};
+  auto test=[&](const Tri&t){auto e1=t.b-t.a,e2=t.c-t.a,p=dir.Cross(e2);float det=e1.Dot(p);if(std::fabs(det)<1e-9f)return;auto s=o-t.a;float u=s.Dot(p)/det;if(u<0||u>1)return;auto q=s.Cross(e1);float v=dir.Dot(q)/det;if(v<0||u+v>1)return;float f=e2.Dot(q)/det;if(f<0||f>d.rayOutput.hitFraction)return;d.rayOutput.hit=true;d.rayOutput.hitFraction=f;d.rayOutput.normal={t.n.x,t.n.y,t.n.z,0};d.rayOutput.rootCollidable=t.body;};if(bvh)bvh->visit(o,dir,d.rayOutput.hitFraction,[&](int i){test(tris[i]);});else for(auto&t:tris)test(t);}};
 struct TESObjectCELL{bhkWorld w;bool interior=true;bhkWorld*GetbhkWorld(){return&w;}bool IsInteriorCell()const{return interior;}};
 struct TESRace{std::string formEditorID;const char*GetName(){return"";}};
 enum class hkpCharacterStateType{kOnGround,kInAir};
@@ -60,7 +66,7 @@ struct Actor;struct ActorHandle{Actor*p=nullptr;NiPointer<Actor>get()const{retur
 struct Actor:TESObjectREFR{FormID id=0;NiPoint3 pos;struct{NiPoint3 angle;}data;bool dead=false,combat=false,loaded=true,mate=false;TESObjectCELL*cell=nullptr;NiAVObject node;bhkCharacterController cc;ActorState st;ActorValueOwner av;TESRace race;ActorHandle target;int started=0;float vz=0;
  struct RT{ActorHandle currentCombatTarget;};RT GetActorRuntimeData(){return{target};}
  FormID GetFormID()const{return id;}const char*GetName()const{return"Frostbite Spider";}NiPoint3 GetPosition()const{return pos;}void SetPosition(const NiPoint3&p,bool){pos=p;}void SetHeading(float y){data.angle.z=y;}
- bool IsDead()const{return dead;}bool Is3DLoaded()const{return loaded;}bool IsInRagdollState()const{return false;}bool IsInCombat()const{return combat;}bool IsPlayerTeammate()const{return mate;}bool IsCommandedActor()const{return false;}bool IsHostileToActor(Actor*){return true;}
+ bool IsDead()const{return dead;}bool Is3DLoaded()const{return loaded;}bool IsInRagdollState()const{return false;}bool IsInCombat()const{return combat;}bool IsPlayerTeammate()const{return mate;}bool IsCommandedActor()const{return false;}bool IsHostileToActor(Actor*){return true;}int notice=50;int RequestDetectionLevel(Actor*){return notice;}
  NiAVObject*Get3D(bool){return&node;}bhkCharacterController*GetCharController(){return&cc;}ActorState*AsActorState(){return&st;}ActorValueOwner*AsActorValueOwner(){return&av;}TESObjectCELL*GetParentCell(){return cell;}void GetCollisionFilterInfo(CFilter&){}
  float GetHeight()const{return 128;}float GetBoundRadius()const{return 30;}ActorHandle GetHandle(){return{this};}TESRace*GetRace(){return&race;}bool StartCombat(Actor*t){combat=true;target={t};++started;return true;}};
 struct PlayerCharacter:Actor{static inline PlayerCharacter*s=nullptr;static PlayerCharacter*GetSingleton(){return s;}};

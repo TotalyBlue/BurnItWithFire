@@ -30,12 +30,23 @@ namespace SpiderClimb
 	// a_landing is the floor under the spot: where the spider is put for saves and if it unloads while hanging.
 	bool  PerchAt(RE::Actor* a_actor, const RE::NiPoint3& a_goal, const RE::NiPoint3& a_via, const RE::NiPoint3& a_top, const RE::NiPoint3& a_landing);
 	Perch PerchState(RE::FormID a_id);
+	// A point on the way and the direction its surface faces.
+	struct Way
+	{
+		RE::NiPoint3 p{}, n{ 0, 0, 1 };
+	};
+
 	// Follow a path found by SpiderPath, from the floor, and hang at its end.
-	bool  PerchPath(RE::Actor* a_actor, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed);
+	bool  PerchPath(RE::Actor* a_actor, std::vector<Way> a_path, const RE::NiPoint3& a_landing, float a_speed);
 	// A hanging spider crawls on along a path, at a_speed, and hangs at its end (or wherever it gets stopped).
-	void  Creep(RE::FormID a_id, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed);
+	void  Creep(RE::FormID a_id, std::vector<Way> a_path, const RE::NiPoint3& a_landing, float a_speed);
 	void  Weave(RE::FormID a_id, float a_deg);  // swing this far left and right of the path it is on, until it ends
 	bool  Creeping(RE::FormID a_id);
+	bool  PathEnd(RE::FormID a_id, Way& a_end, float& a_left);  // where its present path ends, and how far that is
+	bool  Extend(RE::FormID a_id, const std::vector<Way>& a_path, const RE::NiPoint3& a_landing);  // carry on from there
+	float Crawled(RE::FormID a_id);                             // how far along its present path
+	void  Leap(RE::FormID a_id, const RE::NiPoint3& a_to);     // jump off the wall and land there, on its feet
+	bool  Leaping(RE::FormID a_id);
 	void  LookAt(RE::FormID a_id, const RE::NiPoint3& a_at);  // a hanging spider turns to face this while it waits
 	void  Drop(RE::FormID a_id);  // let go of the wall or ceiling and fall (no fall damage)
 	void  OnSave();

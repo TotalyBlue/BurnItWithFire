@@ -114,6 +114,7 @@ namespace Config
 			luf("fStalkPause", lu.stalkPause);
 			luf("fDropGap", lu.dropGap);
 			luf("fStalkMove", lu.stalkMove);
+			luf("fMemory", lu.memory);
 			lu.idle = ini.GetBoolValue("Lurk", "bIdle", lu.idle);
 			luf("fIdlePause", lu.idlePause);
 			luf("fWallShare", lu.wallShare);
@@ -150,7 +151,7 @@ namespace Config
 			ff("fRushWeave", f.rushWeave);
 			ff("fRushEvery", f.rushEvery);
 			ff("fRushMax", f.rushMax);
-			ff("fDropRange", f.dropRange);
+			ff("fLeapRange", f.leapRange);
 			ff("fKnockOff", f.knockOff);
 			ff("fAggression", f.aggression);
 			ff("fRunSpeed", f.runSpeed);

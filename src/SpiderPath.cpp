@@ -140,11 +140,11 @@ namespace SpiderPath
 		return false;
 	}
 
-	std::vector<V3> Search::Path() const
+	std::vector<SpiderClimb::Way> Search::Path() const
 	{
-		std::vector<V3> out;
+		std::vector<SpiderClimb::Way> out;
 		for (int i = best; i > 0; i = nodes[i].parent) {
-			out.push_back(nodes[i].p);
+			out.push_back({ nodes[i].p, nodes[i].n });
 		}
 		std::ranges::reverse(out);
 		return out;

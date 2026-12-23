@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Raycast.h"
+#include "SpiderClimb.h"
 
 // Finds a way for a spider over walls, ceilings and around corners: A* over points on the surface, found with rays.
 // Work is spread over frames (Run with a ray budget).
@@ -38,7 +39,7 @@ namespace SpiderPath
 		explicit Search(Query a_q);
 		bool Run(const Raycast::Caster& a_ray, int a_rays);  // true when finished
 		bool Found() const { return best >= 0; }
-		std::vector<V3> Path() const;  // without the start
+		std::vector<SpiderClimb::Way> Path() const;  // without the start
 		V3   landing{};
 		Node Best() const { return nodes[best]; }
 		int  Rays() const { return rays; }
