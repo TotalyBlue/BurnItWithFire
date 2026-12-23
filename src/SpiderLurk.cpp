@@ -13,7 +13,7 @@ namespace SpiderLurk
 		constexpr float kScanEvery = 0.5f;
 		constexpr float kGravity = 1370.0f;  // game units / s^2, only used to lead a moving player
 		constexpr int   kMaxFails = 3;
-		constexpr int   kMaxLogs = 400;
+		constexpr int   kMaxLogs = 1500;
 
 		struct Lurker
 		{
@@ -23,6 +23,8 @@ namespace SpiderLurk
 			Plan            plan;
 			bool            holding = false;
 			float           health = 0, fightT = 0, nearest = 1e9f, lastThen = 1e9f;
+			float           moveT = 0;  // when it may creep on
+			int             moves = 0;
 		};
 
 		struct Memo
@@ -34,7 +36,7 @@ namespace SpiderLurk
 
 		std::vector<Lurker>                  g_l;
 		std::unordered_map<RE::FormID, Memo> g_memo;
-		float                                g_time = 0, g_scanT = 0;
+		float                                g_time = 0, g_scanT = 0, g_dropT = -99.0f, g_creepT = -99.0f;
 		V3                                   g_playerPos{}, g_playerVel{};
 		bool                                 g_havePlayer = false;
 		int                                  g_logs = 0;
@@ -54,13 +56,11 @@ namespace SpiderLurk
 
 		float Health(RE::Actor* a) { return a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kHealth); }
 
-		bool Eligible(RE::Actor* a, RE::PlayerCharacter* a_player)
+		// The kind of spider that lurks, whatever it is doing right now. Also used to count the group.
+		bool OurKind(RE::Actor* a, RE::PlayerCharacter* a_player)
 		{
 			const auto& cfg = Config::Get().lurk;
-			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || a->IsInCombat() || a->IsInRagdollState()) {
-				return false;
-			}
-			if (!SpiderLegs::Has(a->GetFormID()) || SpiderClimb::Active(a->GetFormID())) {
+			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded()) {
 				return false;
 			}
 			if (!Matches(a->GetRace(), cfg.races) || Matches(a->GetRace(), cfg.excludeRaces)) {
@@ -76,8 +76,16 @@ namespace SpiderLurk
 			if (!cell || (cfg.interiorOnly && !cell->IsInteriorCell())) {
 				return false;
 			}
+			return true;
+		}
+
+		bool Eligible(RE::Actor* a, RE::PlayerCharacter* a_player)
+		{
+			if (!OurKind(a, a_player) || a->IsInCombat() || a->IsInRagdollState() || !SpiderLegs::Has(a->GetFormID()) || SpiderClimb::Active(a->GetFormID())) {
+				return false;
+			}
 			const V3 d = a->GetPosition() - g_playerPos;
-			return std::hypot(d.x, d.y) >= cfg.minStart;
+			return std::hypot(d.x, d.y) >= Config::Get().lurk.minStart;
 		}
 
 		bool Sees(RE::Actor* a, const V3& a_from, const V3& a_to)
@@ -98,7 +106,8 @@ namespace SpiderLurk
 			l.health = (std::max)(l.health, hp);
 			if (a->IsInCombat()) {
 				l.fightT += a_dt;
-				if (l.fightT > cfg.patience) {
+				// Past its patience it closes in on the ceiling first; this is for when it can't get there.
+				if (l.fightT > cfg.patience * (cfg.stalk ? 2.0f : 1.0f) && g_time - g_dropT > cfg.dropGap) {
 					return "out of patience";
 				}
 			} else {
@@ -106,7 +115,7 @@ namespace SpiderLurk
 			}
 
 			const float drop = l.plan.spot.z - g_playerPos.z;
-			if (drop < 0.5f * cfg.minHeight || a_player->IsDead()) {
+			if (drop < 0.5f * cfg.minHeight || a_player->IsDead() || g_time - g_dropT < cfg.dropGap) {
 				return nullptr;
 			}
 			const V3    to = g_playerPos - l.plan.spot;
@@ -119,7 +128,7 @@ namespace SpiderLurk
 			const bool under = then < cfg.trigger && (then < cfg.trigger * 0.3f || then > l.lastThen - 0.5f);
 			l.lastThen = then;
 			// Walked past without quite passing underneath: drop behind them.
-			const bool past = l.nearest < cfg.trigger * 2.0f && now > l.nearest + 60.0f && now < cfg.trigger * 2.5f;
+			const bool past = l.nearest < cfg.trigger * 1.25f && now > l.nearest + 60.0f && now < cfg.trigger * 2.5f;
 			l.nearest = now < cfg.trigger * 4.0f ? (std::min)(l.nearest, now) : 1e9f;
 			if (!under && !past) {
 				return nullptr;
@@ -129,6 +138,54 @@ namespace SpiderLurk
 				return nullptr;
 			}
 			return under ? "player underneath" : "player walked past";
+		}
+
+		// Creeps toward the player in short moves and stops a little way off, without dropping. Once a fight has gone on
+		// long enough it comes all the way.
+		void Stalk(RE::Actor* a, Lurker& l, RE::PlayerCharacter* a_player)
+		{
+			const auto& cfg = Config::Get().lurk;
+			if (!cfg.stalk || a_player->IsDead()) {
+				return;
+			}
+			SpiderClimb::LookAt(l.id, g_playerPos);
+			if (SpiderClimb::Creeping(l.id) || g_time < l.moveT || g_time == g_creepT) {
+				return;
+			}
+			const bool  closing = l.fightT > cfg.patience;
+			const V3    to = g_playerPos - l.plan.spot;
+			const float now = std::hypot(to.x, to.y), stop = closing ? 0.0f : cfg.stalkStop;
+			const float height = -to.z;
+			if (now > cfg.stalkRange || now < stop + 60.0f || height < 0.5f * cfg.minHeight || height > cfg.maxHeight + 300.0f) {
+				return;
+			}
+			g_creepT = g_time;  // one search per frame
+			l.moveT = g_time + (closing ? 0.3f : cfg.stalkPause * (0.5f + static_cast<float>(std::rand() % 1000) * 0.001f));
+			Raycast::Caster r;
+			if (!r.Init(a)) {
+				return;
+			}
+			std::vector<V3> taken;
+			for (const auto& o : g_l) {
+				if (o.id != l.id) {
+					taken.push_back(o.plan.spot);
+					taken.push_back(o.plan.goal);
+				}
+			}
+			const auto* root = a->Get3D(false);
+			const float sc = root && root->world.scale > 0.05f ? root->world.scale : 1.0f;
+			const V3    side{ -to.x / now, -to.y / now, 0.0f };
+			V3          spot, landing;
+			if (!FindCreep(r, l.plan.spot, sc, g_playerPos + side * stop, g_playerPos.z, taken, spot, landing)) {
+				l.moveT += 1.5f;
+				return;
+			}
+			l.plan.goal = spot;
+			if (Log()) {
+				logger::info("LURK {:08X} '{}' creeps {:.0f} closer along the ceiling (player {:.0f} away{})", l.id, l.name, (spot - l.plan.spot).Length(), now, closing ? ", closing in" : "");
+			}
+			SpiderClimb::Creep(l.id, spot, landing, cfg.stalkSpeed * (closing ? 2.0f : 1.0f));
+			++l.moves;
 		}
 
 		void Retry(RE::FormID a_id, bool a_failed)
@@ -167,14 +224,21 @@ namespace SpiderLurk
 			if (!l.holding) {
 				l.holding = true;
 				l.health = Health(a);
+				l.plan.goal = l.plan.spot;
+				l.moveT = g_time + Config::Get().lurk.stalkPause;
 				if (Log()) {
 					logger::info("LURK {:08X} '{}' hanging {:.0f} above the floor, waiting", l.id, l.name, l.plan.height);
 				}
 			}
+			if (SpiderClimb::Pose at; SpiderClimb::Get(l.id, at)) {
+				l.plan.spot = at.anchor;
+			}
 			const char* why = DropReason(a, l, a_player, a_dt);
 			if (!why) {
+				Stalk(a, l, a_player);
 				return true;
 			}
+			g_dropT = g_time;
 			if (Log()) {
 				logger::info("LURK {:08X} '{}' drops: {} (player {:.0f} away sideways)", l.id, l.name, why,
 					std::hypot(g_playerPos.x - l.plan.spot.x, g_playerPos.y - l.plan.spot.y));
@@ -191,7 +255,18 @@ namespace SpiderLurk
 		{
 			const auto& cfg = Config::Get().lurk;
 			auto*       lists = RE::ProcessLists::GetSingleton();
-			if (!lists || static_cast<int>(g_l.size()) >= cfg.maxLurkers) {
+			if (!lists) {
+				return;
+			}
+			// Some hang, some stay: never the whole group (a lone spider may).
+			int group = 0;
+			for (auto& h : lists->highActorHandles) {
+				auto ptr = h.get();
+				group += OurKind(ptr.get(), a_player) ? 1 : 0;
+			}
+			int allowed = static_cast<int>(std::lround(static_cast<float>(group) * Clamp(cfg.share, 0.0f, 100.0f) * 0.01f));
+			allowed = group == 1 ? (cfg.share > 0.0f ? 1 : 0) : (std::min)(allowed, group - 1);
+			if (static_cast<int>(g_l.size()) >= (std::min)(allowed, cfg.maxLurkers)) {
 				return;
 			}
 			for (auto& h : lists->highActorHandles) {
@@ -360,7 +435,7 @@ namespace SpiderLurk
 				float len = 0;
 				if (route(c, dirAt(k, 16), via, top, len) && len < best) {
 					best = len;
-					a_out = { c.p, via, top, c.floor, c.p.z - c.floor.z, std::hypot(via.x - c.p.x, via.y - c.p.y) };
+					a_out = { c.p, via, top, c.floor, c.p, c.p.z - c.floor.z, std::hypot(via.x - c.p.x, via.y - c.p.y) };
 				}
 			}
 			if (best < 1e8f) {
@@ -370,8 +445,73 @@ namespace SpiderLurk
 		return false;
 	}
 
+	bool FindCreep(const Raycast::Caster& a_ray, const RE::NiPoint3& a_from, float a_scale, const RE::NiPoint3& a_goal, float a_playerZ,
+		const std::vector<RE::NiPoint3>& a_taken, RE::NiPoint3& a_spot, RE::NiPoint3& a_landing)
+	{
+		const auto& cfg = Config::Get().lurk;
+		const float sc = a_scale, step = 35.0f;
+		const V3    up{ 0, 0, 1 };
+		const auto  flatDist = [](const V3& a, const V3& b) { return std::hypot(a.x - b.x, a.y - b.y); };
+		const auto  ceilingAt = [&](const V3& a_p, float a_reach, Raycast::Hit& h) {
+			return a_ray.CastSolid(a_p, a_p + up * (a_reach * sc), h) && SpiderClimb::Crawlable(h) && h.normal.z < -0.7f;
+		};
+		const float start = flatDist(a_from, a_goal);
+		const V3    dir{ (a_goal.x - a_from.x) / (std::max)(start, 1.0f), (a_goal.y - a_from.y) / (std::max)(start, 1.0f), 0.0f };
+		float       best = start - 50.0f;  // must be worth the move
+		bool        found = false;
+		// Straight at the goal, or veering off to get around a pillar, a beam or another spider.
+		for (const float deg : { 0.0f, 25.0f, -25.0f, 50.0f, -50.0f, 75.0f, -75.0f }) {
+			const V3 d = AxisAngle(up, deg * kPi / 180.0f) * dir;
+			V3       at = a_from - up * (40.0f * sc);  // travels just under the ceiling
+			float    z = a_from.z;
+			for (int k = 1; k <= 8; ++k) {
+				const float len = (std::min)(step, flatDist(at, a_goal));
+				const V3    next = at + d * len;
+				Raycast::Hit h;
+				if (len < 1.0f || (a_ray.CastSolid(at, next + d * (25.0f * sc), h) && !Raycast::IsActorRef(h.ref))) {
+					break;
+				}
+				if (!ceilingAt(next, 90.0f, h) || std::fabs(h.point.z - z) > 30.0f * sc) {
+					break;
+				}
+				z = h.point.z;
+				const V3 spot = h.point;
+				at = spot - up * (40.0f * sc);
+				const float left = flatDist(spot, a_goal);
+				if (left >= best) {
+					continue;
+				}
+				if (std::ranges::any_of(a_taken, [&](const V3& t) { return (t - spot).Length() < 150.0f * sc; })) {
+					continue;
+				}
+				// Room for the legs, and floor on the player's level to land on.
+				bool flat = true;
+				for (int j = 0; j < 4 && flat; ++j) {
+					const float  a = static_cast<float>(j) * 0.5f * kPi;
+					const V3     o = V3{ std::sin(a), std::cos(a), 0.0f } * (40.0f * sc);
+					Raycast::Hit e;
+					flat = ceilingAt(at + o, 90.0f, e) && std::fabs(e.point.z - spot.z) < 30.0f * sc;
+				}
+				Raycast::Hit f;
+				if (!flat || !a_ray.CastSolid(at, at - up * (cfg.maxHeight + 300.0f), f) || (!Raycast::IsActorRef(f.ref) && f.normal.z < 0.6f) ||
+					std::fabs(f.point.z - a_playerZ) > 200.0f) {
+					continue;
+				}
+				best = left;
+				a_spot = spot;
+				a_landing = f.point;
+				found = true;
+			}
+			if (found && best < start - 150.0f) {
+				break;
+			}
+		}
+		return found;
+	}
+
 	void Reset()
 	{
+		g_dropT = g_creepT = -99.0f;
 		g_l.clear();
 		g_memo.clear();
 		g_havePlayer = false;

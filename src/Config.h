@@ -6,7 +6,7 @@ namespace Config
 	struct Spider
 	{
 		bool  enabled = true;
-		int   maxSpiders = 6;
+		int   maxSpiders = 10;
 		float radius = 2500.0f;
 		float stepDist = 20.0f;
 		float stepDistMax = 32.0f;
@@ -61,12 +61,13 @@ namespace Config
 		bool  log = false;
 	};
 
-	// Lurking on ceilings out of combat, then dropping on the player.
+	// Lurking on ceilings out of combat, creeping after the player, then dropping.
 	struct Lurk
 	{
 		bool  enabled = true;
 		bool  interiorOnly = true;
-		int   maxLurkers = 1;
+		int   maxLurkers = 4;
+		float share = 60.0f;         // percent of the group that may hang at once; one always stays on the floor
 		float chance = 100.0f;       // percent, rolled once per spider per load
 		float minStart = 500.0f;     // player must be at least this far away before a spider goes up
 		float minHeight = 200.0f;
@@ -74,8 +75,14 @@ namespace Config
 		float searchRadius = 600.0f;
 		float wallReach = 700.0f;    // how far the chosen ceiling spot may be from the wall it climbs
 		float trigger = 160.0f;      // drop when the player will be this close underneath
-		float patience = 10.0f;      // seconds a spider stays up once a fight has started
+		float patience = 10.0f;      // seconds a spider keeps its distance once a fight has started, then it closes in
 		float cooldown = 30.0f;
+		bool  stalk = true;          // hanging spiders creep along the ceiling toward the player
+		float stalkRange = 2000.0f;
+		float stalkStop = 300.0f;    // and stop this far short (sideways)
+		float stalkSpeed = 90.0f;
+		float stalkPause = 2.0f;     // average seconds between moves
+		float dropGap = 1.5f;        // least time between two spiders dropping
 		float ceilStand = 70.0f;     // how far below the ceiling the hitbox sits
 		std::vector<std::string> races;
 		std::vector<std::string> excludeRaces;

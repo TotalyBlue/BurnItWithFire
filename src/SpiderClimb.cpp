@@ -42,6 +42,10 @@ namespace SpiderClimb
 			bool            topOn = false;       // climbing its wall, aiming for a_top
 			V3              top{};
 			V3              landing{};
+			bool            creep = false;       // hanging, and moving to another spot on the ceiling
+			float           creepSpeed = 0.0f;
+			V3              look{};
+			bool            haveLook = false;
 			bool            lipOn = false;       // chasing: climbing out and over an overhang
 			V3              lipDir{};            // away from the wall below it
 			float           lipT = 0.0f, lipScanT = -9.0f;
@@ -518,6 +522,14 @@ namespace SpiderClimb
 			const bool below = c.pursue && tgt && c.nT.z < 0.7f && c.A.z < tgt->GetPosition().z;
 			c.arrived = dist3 <= stop && !below;
 			c.hung = c.hung || (c.perch && c.arrived);
+			if (c.creep && (c.arrived || c.stuck > 0.6f || c.flip > 4.0f || c.nT.z > -0.3f)) {
+				// There, or something is in the way: hang where it is. Never a reason to fall or climb down.
+				c.creep = false;
+				c.goal = c.A;
+				c.arrived = true;
+				c.stuck = c.flip = 0.0f;
+				c.recov = 0;
+			}
 			if (c.arrived && !c.hold && (!c.pursue || c.n.z > 0.85f)) {
 				End(c, a, c.pursue ? "arrived" : "done");
 				return false;
@@ -573,6 +585,8 @@ namespace SpiderClimb
 			V3 faceDir = m;
 			if (tgt && !c.viaOn) {
 				faceDir = OnPlane(tgt->GetPosition() - c.A, c.n, m);
+			} else if (c.hung && c.arrived && c.haveLook) {
+				faceDir = OnPlane(c.look - c.A, c.n, c.fwd);
 			}
 			{
 				const float ang = std::atan2(c.n.Dot(c.fwd.Cross(faceDir)), c.fwd.Dot(faceDir));
@@ -591,6 +605,9 @@ namespace SpiderClimb
 			float       want = c.arrived ? 0.0f : cfg.speed * factor * (c.pursue ? Smooth(dist3, stop, stop + 120.0f * sc) : Smooth(dist3, 18.0f * sc, 120.0f * sc)) * (struggling ? 0.4f : 1.0f);
 			if (c.perch && !c.arrived) {
 				want = (std::max)(want, 40.0f * sc);  // the slow-down above reaches 0 just short of the spot
+			}
+			if (c.creep) {
+				want = (std::min)(want, c.creepSpeed);
 			}
 			if (below) {
 				want = (std::max)(want, 0.5f * cfg.speed);
@@ -854,6 +871,34 @@ namespace SpiderClimb
 			return Perch::kNone;
 		}
 		return c->hung ? Perch::kHolding : Perch::kMoving;
+	}
+
+	void Creep(RE::FormID a_id, const RE::NiPoint3& a_goal, const RE::NiPoint3& a_landing, float a_speed)
+	{
+		if (auto* c = FindC(a_id); c && c->hung) {
+			c->creep = true;
+			c->creepSpeed = a_speed;
+			c->goal = a_goal;
+			c->landing = a_landing;
+			c->topOn = c->viaOn = false;
+			c->arrived = false;
+			c->stuck = c->flip = c->progT = 0.0f;
+			c->progDist = 1e9f;
+		}
+	}
+
+	bool Creeping(RE::FormID a_id)
+	{
+		const Crawler* c = FindC(a_id);
+		return c && c->creep;
+	}
+
+	void LookAt(RE::FormID a_id, const RE::NiPoint3& a_at)
+	{
+		if (auto* c = FindC(a_id)) {
+			c->look = a_at;
+			c->haveLook = true;
+		}
 	}
 
 	void Drop(RE::FormID a_id)

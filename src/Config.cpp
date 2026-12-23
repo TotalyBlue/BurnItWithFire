@@ -106,6 +106,13 @@ namespace Config
 			lu.interiorOnly = ini.GetBoolValue("Lurk", "bInteriorOnly", lu.interiorOnly);
 			lu.maxLurkers = std::clamp(static_cast<int>(ini.GetLongValue("Lurk", "iMaxLurkers", lu.maxLurkers)), 0, 12);
 			luf("fChance", lu.chance);
+			luf("fShare", lu.share);
+			lu.stalk = ini.GetBoolValue("Lurk", "bStalk", lu.stalk);
+			luf("fStalkRange", lu.stalkRange);
+			luf("fStalkStop", lu.stalkStop);
+			luf("fStalkSpeed", lu.stalkSpeed);
+			luf("fStalkPause", lu.stalkPause);
+			luf("fDropGap", lu.dropGap);
 			luf("fMinStart", lu.minStart);
 			luf("fMinHeight", lu.minHeight);
 			luf("fMaxHeight", lu.maxHeight);
