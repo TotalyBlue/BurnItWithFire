@@ -1,0 +1,66 @@
+// Minimal stand-in for the parts of the game that SpiderClimb.cpp and SpiderLurk.cpp touch.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <format>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+using namespace std::literals;
+namespace logger { inline bool quiet=false; template<class... A> void info(std::format_string<A...> f, A&&... a){ if(quiet)return; std::cout << "    " << std::format(f, std::forward<A>(a)...) << "\n"; } }
+namespace RE {
+using FormID = std::uint32_t;
+struct NiPoint3 { float x=0,y=0,z=0;
+ float& operator[](int i){return (&x)[i];} float operator[](int i) const {return (&x)[i];}
+ NiPoint3 operator+(const NiPoint3&o)const{return{x+o.x,y+o.y,z+o.z};} NiPoint3 operator-(const NiPoint3&o)const{return{x-o.x,y-o.y,z-o.z};}
+ NiPoint3 operator*(float s)const{return{x*s,y*s,z*s};} float Dot(const NiPoint3&o)const{return x*o.x+y*o.y+z*o.z;}
+ NiPoint3 Cross(const NiPoint3&o)const{return{y*o.z-z*o.y,z*o.x-x*o.z,x*o.y-y*o.x};} float Length()const{return std::sqrt(Dot(*this));} };
+struct NiMatrix3 { float entry[3][3]{{1,0,0},{0,1,0},{0,0,1}};
+ NiMatrix3 Transpose()const{NiMatrix3 r;for(int i=0;i<3;i++)for(int j=0;j<3;j++)r.entry[i][j]=entry[j][i];return r;}
+ NiMatrix3 operator*(const NiMatrix3&o)const{NiMatrix3 r;for(int i=0;i<3;i++)for(int j=0;j<3;j++){r.entry[i][j]=0;for(int k=0;k<3;k++)r.entry[i][j]+=entry[i][k]*o.entry[k][j];}return r;}
+ NiPoint3 operator*(const NiPoint3&v)const{NiPoint3 r;for(int i=0;i<3;i++)r[i]=entry[i][0]*v.x+entry[i][1]*v.y+entry[i][2]*v.z;return r;} };
+struct NiTransform { NiMatrix3 rotate; NiPoint3 translate; float scale=1; NiTransform operator*(const NiTransform&)const{return*this;} };
+struct NiNode; struct NiAVObject { NiTransform world, local, previousWorld; NiAVObject* parent=nullptr; NiNode* AsNode(){return nullptr;} void UpdateWorldBound(){} };
+template<class T> struct NiPointer{T*p=nullptr;T*get()const{return p;}T*operator->()const{return p;}explicit operator bool()const{return p;}};
+struct NiNode:NiAVObject{std::vector<NiPointer<NiAVObject>> c;auto&GetChildren(){return c;}};
+struct hkVector4{float v[4]{};hkVector4()=default;hkVector4(float a,float b,float c,float d):v{a,b,c,d}{}};
+enum class FormType{Static,MovableStatic,Tree,Door,ActorCharacter};
+enum class COL_LAYER{kUnidentified,kStatic,kTrees,kTrigger,kNonCollidable,kCloudTrap,kPortal,kAcousticSpace,kActorZone,kProjectileZone,kGasTrap,kInvisibleWall,kWard,kAvoidBox,kCollisionBox,kCameraSphere,kDoorDetection,kWater,kTrap,kCharController};
+inline const char* CollisionLayerToString(COL_LAYER){return"";}
+struct TESModel{const char*m="";const char*GetModel()const{return m;}};
+struct TESBoundObject{FormType t=FormType::Static;TESModel m;bool Is(FormType f)const{return f==t;}template<class T>T*As(){return&m;}};
+struct TESObjectREFR{TESBoundObject*base=nullptr;bool actor=false;TESBoundObject*GetBaseObject()const{return base;}bool Is(FormType)const{return actor;}};
+struct hkpCollidable{COL_LAYER l;TESObjectREFR*r;COL_LAYER GetCollisionLayer()const{return l;}};
+struct TESHavokUtilities{static TESObjectREFR*FindCollidableRef(const hkpCollidable&c){return c.r;}};
+struct CFilter{std::uint32_t filter=0;};
+struct bhkPickData{struct{hkVector4 from,to;CFilter filterInfo;}rayInput;struct{bool hit=false;float hitFraction=1;hkVector4 normal;const hkpCollidable*rootCollidable=nullptr;bool HasHit()const{return hit;}}rayOutput;};
+struct Tri{NiPoint3 a,b,c,n;hkpCollidable*body;};
+struct bhkWorld{std::vector<Tri> tris;long casts=0;static float GetWorldScale(){return 1.0f;}
+ void PickObject(bhkPickData&d){++casts;NiPoint3 o{d.rayInput.from.v[0],d.rayInput.from.v[1],d.rayInput.from.v[2]},e{d.rayInput.to.v[0],d.rayInput.to.v[1],d.rayInput.to.v[2]};auto dir=e-o;
+  for(auto&t:tris){auto e1=t.b-t.a,e2=t.c-t.a,p=dir.Cross(e2);float det=e1.Dot(p);if(std::fabs(det)<1e-9f)continue;auto s=o-t.a;float u=s.Dot(p)/det;if(u<0||u>1)continue;auto q=s.Cross(e1);float v=dir.Dot(q)/det;if(v<0||u+v>1)continue;float f=e2.Dot(q)/det;if(f<0||f>d.rayOutput.hitFraction)continue;d.rayOutput.hit=true;d.rayOutput.hitFraction=f;d.rayOutput.normal={t.n.x,t.n.y,t.n.z,0};d.rayOutput.rootCollidable=t.body;}}};
+struct TESObjectCELL{bhkWorld w;bool interior=true;bhkWorld*GetbhkWorld(){return&w;}bool IsInteriorCell()const{return interior;}};
+struct TESRace{std::string formEditorID;const char*GetName(){return"";}};
+enum class hkpCharacterStateType{kOnGround,kInAir};
+struct bhkCharacterController{struct{hkpCharacterStateType currentState=hkpCharacterStateType::kOnGround;}context;float fallStartHeight=0,fallTime=0,radius=.4f,actorHeight=1;hkVector4 vel;void SetLinearVelocityImpl(const hkVector4&v){vel=v;}};
+enum class KNOCK_STATE_ENUM{kNormal};enum class SIT_SLEEP_STATE{kNormal,kSitting};enum class ActorValue{kHealth,kAggression};
+struct ActorState{SIT_SLEEP_STATE s=SIT_SLEEP_STATE::kNormal;KNOCK_STATE_ENUM GetKnockState()const{return KNOCK_STATE_ENUM::kNormal;}SIT_SLEEP_STATE GetSitSleepState()const{return s;}};
+struct ActorValueOwner{float hp=100,ag=1;float GetActorValue(ActorValue v){return v==ActorValue::kHealth?hp:ag;}};
+struct Actor;struct ActorHandle{Actor*p=nullptr;NiPointer<Actor>get()const{return{p};}};
+struct Actor:TESObjectREFR{FormID id=0;NiPoint3 pos;struct{NiPoint3 angle;}data;bool dead=false,combat=false,loaded=true,mate=false;TESObjectCELL*cell=nullptr;NiAVObject node;bhkCharacterController cc;ActorState st;ActorValueOwner av;TESRace race;ActorHandle target;int started=0;float vz=0;
+ struct RT{ActorHandle currentCombatTarget;};RT GetActorRuntimeData(){return{target};}
+ FormID GetFormID()const{return id;}const char*GetName()const{return"Frostbite Spider";}NiPoint3 GetPosition()const{return pos;}void SetPosition(const NiPoint3&p,bool){pos=p;}void SetHeading(float y){data.angle.z=y;}
+ bool IsDead()const{return dead;}bool Is3DLoaded()const{return loaded;}bool IsInRagdollState()const{return false;}bool IsInCombat()const{return combat;}bool IsPlayerTeammate()const{return mate;}bool IsCommandedActor()const{return false;}bool IsHostileToActor(Actor*){return true;}
+ NiAVObject*Get3D(bool){return&node;}bhkCharacterController*GetCharController(){return&cc;}ActorState*AsActorState(){return&st;}ActorValueOwner*AsActorValueOwner(){return&av;}TESObjectCELL*GetParentCell(){return cell;}void GetCollisionFilterInfo(CFilter&){}
+ float GetHeight()const{return 128;}float GetBoundRadius()const{return 30;}ActorHandle GetHandle(){return{this};}TESRace*GetRace(){return&race;}bool StartCombat(Actor*t){combat=true;target={t};++started;return true;}};
+struct PlayerCharacter:Actor{static inline PlayerCharacter*s=nullptr;static PlayerCharacter*GetSingleton(){return s;}};
+struct ProcessLists{std::vector<ActorHandle> highActorHandles;static inline ProcessLists*s=nullptr;static ProcessLists*GetSingleton(){return s;}};
+struct TESForm{template<class T>static T*LookupByID(FormID i){for(auto&h:ProcessLists::s->highActorHandles)if(h.p->id==i)return h.p;return nullptr;}};
+}

@@ -1,0 +1,94 @@
+#pragma once
+
+namespace Config
+{
+	// Procedural IK legs (frostbite + dwarven spiders).
+	struct Spider
+	{
+		bool  enabled = true;
+		int   maxSpiders = 6;
+		float radius = 2500.0f;
+		float stepDist = 20.0f;
+		float stepDistMax = 32.0f;
+		float stepDistSpeed = 0.07f;
+		float overshoot = 0.6f;
+		float stepHeight = 12.0f;
+		float swingFrac = 0.45f;
+		float swingFracSlow = 0.33f;
+		float swingMin = 0.08f;
+		float swingMax = 0.80f;
+		float swingSlow = 30.0f;
+		float sideStep = 0.5f;
+		float footSpeed = 0.0f;
+		float bodyTime = 0.10f;
+		float maxTiltDeg = 25.0f;
+		float fade = 0.15f;
+		int   maxPerFrame = 6;
+		bool  recommit = true;
+		bool  omni = true;
+		float maxTurnDeg = 75.0f;
+		float sideSpeed = 0.6f;
+		float backSpeed = 0.5f;
+		float fitMaxDeg = 35.0f;
+		float fitWarnSec = 3.0f;
+		std::vector<std::string> races;
+		std::vector<std::string> excludeRaces;
+		bool  log = false;
+	};
+
+	// Wall / ceiling crawling in combat (part of the legs feature, no separate toggle).
+	struct Climb
+	{
+		float speed = 230.0f;
+		float accel = 600.0f;
+		float turnDeg = 90.0f;
+		float engage = 2500.0f;
+		float minRise = 80.0f;
+		float stuckSec = 1.5f;
+		float stopDist = 105.0f;
+		float hover = 30.0f;
+		float stand = 34.0f;
+		float maxAngleDeg = 100.0f;
+		float sideFrac = 0.6f;
+		float backFrac = 0.5f;
+		float sepRadius = 60.0f;
+		float maxSeconds = 40.0f;
+		float cooldown = 3.0f;
+		bool  climbTrees = false;  // v2: tree trunks are walked around, not climbed
+		std::vector<std::string> noCrawl;  // v3: objects with holes (model path parts) are walked around, not crawled on
+		float pounceDist = 200.0f;         // v3: on a wall/ceiling within this distance of its target: drop down onto it
+		float failWait = 8.0f;             // v3: after a failed crawl, don't start another from the same spot for this long
+		bool  log = false;
+	};
+
+	// Lurking on ceilings out of combat, then dropping on the player.
+	struct Lurk
+	{
+		bool  enabled = true;
+		bool  interiorOnly = true;
+		int   maxLurkers = 1;
+		float chance = 100.0f;       // percent, rolled once per spider per load
+		float minStart = 500.0f;     // player must be at least this far away before a spider goes up
+		float minHeight = 200.0f;
+		float maxHeight = 900.0f;
+		float searchRadius = 600.0f;
+		float wallReach = 700.0f;    // how far the chosen ceiling spot may be from the wall it climbs
+		float trigger = 160.0f;      // drop when the player will be this close underneath
+		float patience = 10.0f;      // seconds a spider stays up once a fight has started
+		float cooldown = 30.0f;
+		float ceilStand = 70.0f;     // how far below the ceiling the hitbox sits
+		std::vector<std::string> races;
+		std::vector<std::string> excludeRaces;
+		bool  log = true;
+	};
+
+	struct Data
+	{
+		Spider spider;
+		Climb  climb;
+		Lurk   lurk;
+	};
+
+	const Data& Get();
+	void        Load();
+}
