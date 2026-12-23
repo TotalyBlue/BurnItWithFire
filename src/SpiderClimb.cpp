@@ -43,7 +43,9 @@ namespace SpiderClimb
 			V3              top{};
 			V3              landing{};
 			bool            creep = false;       // hanging, and moving to another spot on the ceiling
-			float           creepSpeed = 0.0f;
+			std::vector<V3> path;                // points along the surface to follow, if any
+			std::size_t     pathAt = 0;
+			float           pathSpeed = 0.0f;
 			V3              look{};
 			bool            haveLook = false;
 			bool            lipOn = false;       // chasing: climbing out and over an overhang
@@ -330,6 +332,7 @@ namespace SpiderClimb
 			m.failT = g_time;
 			c.descending = true;
 			c.viaOn = c.topOn = c.lipOn = false;
+			c.path.clear();
 			c.descT = c.t;
 			c.pursue = false;
 			c.hold = false;
@@ -520,11 +523,27 @@ namespace SpiderClimb
 			// Close to the target but still on the wall below it is not there yet: it used to stop right under the
 			// ledge the target stood on.
 			const bool below = c.pursue && tgt && c.nT.z < 0.7f && c.A.z < tgt->GetPosition().z;
-			c.arrived = dist3 <= stop && !below;
+			const bool onPath = !c.path.empty() && !c.descending;
+			if (onPath) {
+				// On to the next point when close to this one, or already nearer the one after it.
+				while (c.pathAt + 1 < c.path.size() &&
+					   ((c.path[c.pathAt] - c.A).Length() < 30.0f * sc || (c.path[c.pathAt + 1] - c.A).Length() < (c.path[c.pathAt + 1] - c.path[c.pathAt]).Length())) {
+					++c.pathAt;
+				}
+			}
+			c.arrived = dist3 <= stop && !below && (!onPath || c.pathAt + 1 >= c.path.size());
 			c.hung = c.hung || (c.perch && c.arrived);
-			if (c.creep && (c.arrived || c.stuck > 0.6f || c.flip > 4.0f || c.nT.z > -0.3f)) {
+			if (c.creep && (c.arrived || c.stuck > 0.6f || c.flip > 4.0f || c.nT.z > 0.65f)) {
 				// There, or something is in the way: hang where it is. Never a reason to fall or climb down.
 				c.creep = false;
+				if (!c.arrived) {
+					Raycast::Hit f;
+					const V3     from = c.A + c.nT * (25.0f * sc);
+					if (r.CastSolid(from, from - V3{ 0, 0, 3000.0f }, f) && !Raycast::IsActorRef(f.ref)) {
+						c.landing = f.point;
+					}
+				}
+				c.path.clear();
 				c.goal = c.A;
 				c.arrived = true;
 				c.stuck = c.flip = 0.0f;
@@ -541,7 +560,7 @@ namespace SpiderClimb
 				c.progDist = 1e9f;
 			}
 			// Lurking: keep going up the chosen wall, over ledges and small overhangs, until it is on the ceiling itself.
-			if (c.perch && !c.viaOn && !c.hung) {
+			if (c.perch && !c.viaOn && !c.hung && !onPath) {
 				const bool ceiling = c.nT.z < -0.7f && c.A.z > c.top.z - 250.0f * sc;
 				const bool up = !c.descending && !ceiling && std::hypot(c.top.x - c.A.x, c.top.y - c.A.y) < 150.0f * sc;
 				if (up != c.topOn) {
@@ -555,6 +574,12 @@ namespace SpiderClimb
 			V3       m = DesiredDir(c.viaOn ? c.via - c.A : c.topOn ? c.top - c.A : d, c.nT, c.fwd);
 			if (c.lipOn) {
 				m = OnPlane(c.nT.z < -0.5f ? c.lipDir : V3{ 0, 0, 1 }, c.nT, m);
+			}
+			if (onPath && !c.path.empty() && !c.arrived) {
+				// Plain straight-at-it steering: the points are close together and already go around the corners.
+				const V3 w = c.path[c.pathAt], next = c.path[(std::min)(c.pathAt + 1, c.path.size() - 1)];
+				const V3 a1 = OnPlane(w - c.A, c.nT, OnPlane(next - c.A, c.nT, c.fwd));
+				m = (w - c.A).Length() > 4.0f ? a1 : m;
 			}
 			V3 corr{};
 			{
@@ -606,8 +631,9 @@ namespace SpiderClimb
 			if (c.perch && !c.arrived) {
 				want = (std::max)(want, 40.0f * sc);  // the slow-down above reaches 0 just short of the spot
 			}
-			if (c.creep) {
-				want = (std::min)(want, c.creepSpeed);
+			if (onPath && !c.arrived) {
+				const float left = dist3 + 45.0f * sc * static_cast<float>(c.path.size() - (std::min)(c.pathAt + 1, c.path.size()));
+				want = (std::max)(c.pathSpeed * factor * Smooth(left, 0.0f, 90.0f * sc), 50.0f * sc);
 			}
 			if (below) {
 				want = (std::max)(want, 0.5f * cfg.speed);
@@ -703,7 +729,7 @@ namespace SpiderClimb
 				c.progT += dt;
 				if (c.progT >= 1.5f) {
 					// A lurker walks away from its spot to reach the wall, so measure to the wall first.
-					const float left = c.perch && c.viaOn ? (c.via - c.A).Length() : c.topOn ? (c.top - c.A).Length() : dist3;
+					const float left = onPath && !c.path.empty() ? (c.path[c.pathAt] - c.A).Length() + 45.0f * sc * static_cast<float>(c.path.size() - c.pathAt) : c.perch && c.viaOn ? (c.via - c.A).Length() : c.topOn ? (c.top - c.A).Length() : dist3;
 					if (left > c.progDist - 12.0f * sc) {
 						c.stuck += 1.0f;
 					}
@@ -873,17 +899,37 @@ namespace SpiderClimb
 		return c->hung ? Perch::kHolding : Perch::kMoving;
 	}
 
-	void Creep(RE::FormID a_id, const RE::NiPoint3& a_goal, const RE::NiPoint3& a_landing, float a_speed)
+	namespace
 	{
-		if (auto* c = FindC(a_id); c && c->hung) {
+		void SetPath(Crawler& c, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed)
+		{
+			c.path = std::move(a_path);
+			c.pathAt = 0;
+			c.goal = c.path.back();
+			c.landing = a_landing;
+			c.pathSpeed = a_speed;
+			c.topOn = c.viaOn = c.arrived = false;
+			c.stuck = c.flip = c.progT = 0.0f;
+			c.recov = 0;
+			c.progDist = 1e9f;
+		}
+	}
+
+	bool PerchPath(RE::Actor* a_actor, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed)
+	{
+		if (a_path.empty() || !Begin(a_actor, a_path.back(), nullptr, false, true)) {
+			return false;
+		}
+		g_c.back().perch = true;
+		SetPath(g_c.back(), std::move(a_path), a_landing, a_speed);
+		return true;
+	}
+
+	void Creep(RE::FormID a_id, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed)
+	{
+		if (auto* c = FindC(a_id); c && c->hung && !a_path.empty()) {
 			c->creep = true;
-			c->creepSpeed = a_speed;
-			c->goal = a_goal;
-			c->landing = a_landing;
-			c->topOn = c->viaOn = false;
-			c->arrived = false;
-			c->stuck = c->flip = c->progT = 0.0f;
-			c->progDist = 1e9f;
+			SetPath(*c, std::move(a_path), a_landing, a_speed);
 		}
 	}
 
@@ -923,15 +969,13 @@ namespace SpiderClimb
 			if (!a || a->IsDead() || c.n.z > 0.75f) {
 				continue;
 			}
-			if (c.hung) {
-				a->SetPosition(c.landing, true);
-				continue;
-			}
 			Raycast::Caster r;
 			Raycast::Hit    h;
 			const V3        from = c.A + c.nT * (Config::Get().climb.hover * c.scale);
 			if (r.Init(a) && r.CastSolid(from, from - V3{ 0, 0, 3000.0f }, h) && !Raycast::IsActorRef(h.ref)) {
 				a->SetPosition(h.point, true);
+			} else if (c.perch) {
+				a->SetPosition(c.landing, true);
 			}
 		}
 	}

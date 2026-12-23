@@ -80,8 +80,21 @@ namespace Config
 		bool  stalk = true;          // hanging spiders creep along the ceiling toward the player
 		float stalkRange = 2000.0f;
 		float stalkStop = 300.0f;    // and stop this far short (sideways)
-		float stalkSpeed = 90.0f;
-		float stalkPause = 2.0f;     // average seconds between moves
+		float stalkSpeed = 170.0f;
+		float stalkMove = 700.0f;    // longest crawl in one go
+		float stalkPause = 1.0f;     // average seconds between moves
+		bool  idle = true;           // hanging spiders shuffle about now and then
+		float idlePause = 6.0f;
+		float wallShare = 40.0f;     // percent that would rather hang on a wall than on the ceiling
+		bool  flee = true;           // hurt on the floor: run up a wall
+		float fleeChance = 60.0f;
+		float fleeSpeed = 340.0f;
+		float fleeHeight = 280.0f;
+		float fleeRest = 5.0f;       // seconds up there before it closes in again
+		float fleeCooldown = 12.0f;
+		int   maxFlees = 2;          // per spider
+		float boltChance = 60.0f;    // hit while hanging: scuttle off instead of dropping
+		int   bolts = 2;
 		float dropGap = 1.5f;        // least time between two spiders dropping
 		float ceilStand = 70.0f;     // how far below the ceiling the hitbox sits
 		std::vector<std::string> races;

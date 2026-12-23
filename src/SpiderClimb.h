@@ -30,8 +30,10 @@ namespace SpiderClimb
 	// a_landing is the floor under the spot: where the spider is put for saves and if it unloads while hanging.
 	bool  PerchAt(RE::Actor* a_actor, const RE::NiPoint3& a_goal, const RE::NiPoint3& a_via, const RE::NiPoint3& a_top, const RE::NiPoint3& a_landing);
 	Perch PerchState(RE::FormID a_id);
-	// A hanging spider crawls on along the ceiling to a_goal, at a_speed, and stays hanging there.
-	void  Creep(RE::FormID a_id, const RE::NiPoint3& a_goal, const RE::NiPoint3& a_landing, float a_speed);
+	// Follow a path found by SpiderPath, from the floor, and hang at its end.
+	bool  PerchPath(RE::Actor* a_actor, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed);
+	// A hanging spider crawls on along a path, at a_speed, and hangs at its end (or wherever it gets stopped).
+	void  Creep(RE::FormID a_id, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed);
 	bool  Creeping(RE::FormID a_id);
 	void  LookAt(RE::FormID a_id, const RE::NiPoint3& a_at);  // a hanging spider turns to face this while it waits
 	void  Drop(RE::FormID a_id);  // let go of the wall or ceiling and fall (no fall damage)

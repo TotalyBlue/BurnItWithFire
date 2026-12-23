@@ -13,6 +13,7 @@
 #include <cmath>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <fstream>

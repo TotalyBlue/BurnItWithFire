@@ -21,11 +21,6 @@ namespace SpiderLurk
 	bool FindSpot(const Raycast::Caster& a_ray, const RE::NiPoint3& a_feet, float a_scale, const RE::NiPoint3& a_player,
 		const std::vector<RE::NiPoint3>& a_taken, Plan& a_out);
 
-	// Hanging at a_from: the next stretch of ceiling toward a_goal (a spot over the player's level, any height).
-	// Only follows ceiling that is unbroken, about level, and has floor below. False if nothing gets it closer.
-	bool FindCreep(const Raycast::Caster& a_ray, const RE::NiPoint3& a_from, float a_scale, const RE::NiPoint3& a_goal, float a_playerZ,
-		const std::vector<RE::NiPoint3>& a_taken, RE::NiPoint3& a_spot, RE::NiPoint3& a_landing);
-
 	void OnFrame(float a_delta);
 	void Reset();
 }

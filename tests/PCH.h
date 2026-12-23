@@ -8,6 +8,9 @@
 #include <cstring>
 #include <cstdlib>
 #include <format>
+#include <functional>
+#include <optional>
+#include <unordered_set>
 #include <iostream>
 #include <memory>
 #include <string>
