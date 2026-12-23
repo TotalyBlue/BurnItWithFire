@@ -31,6 +31,7 @@ namespace Config
 		float backSpeed = 0.5f;
 		float fitMaxDeg = 35.0f;
 		float fitWarnSec = 3.0f;
+		bool  anySkeleton = true;  // unknown skeletons: climb by tilting the body, without IK legs
 		std::vector<std::string> races;
 		std::vector<std::string> excludeRaces;
 		bool  log = false;

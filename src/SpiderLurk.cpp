@@ -41,17 +41,6 @@ namespace SpiderLurk
 
 		bool Log() { return Config::Get().lurk.log && g_logs++ < kMaxLogs; }
 
-		bool Matches(const RE::TESRace* a_race, const std::vector<std::string>& a_pats)
-		{
-			const auto lower = [](std::string a_s) {
-				std::ranges::transform(a_s, a_s.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-				return a_s;
-			};
-			const char*       id = a_race ? a_race->formEditorID.c_str() : nullptr;
-			const std::string edid = lower(id ? id : "");
-			return std::ranges::any_of(a_pats, [&](const std::string& p) { return !p.empty() && edid.find(lower(p)) != std::string::npos; });
-		}
-
 		float Health(RE::Actor* a) { return a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kHealth); }
 
 		bool Eligible(RE::Actor* a, RE::PlayerCharacter* a_player)
@@ -63,7 +52,9 @@ namespace SpiderLurk
 			if (!SpiderLegs::Has(a->GetFormID()) || SpiderClimb::Active(a->GetFormID())) {
 				return false;
 			}
-			if (!Matches(a->GetRace(), cfg.races) || Matches(a->GetRace(), cfg.excludeRaces)) {
+			// By skeleton as well as by race, so replacers that add their own races count too.
+			if ((!SpiderLegs::IsFrostbite(a->GetFormID()) && !SpiderLegs::RaceMatches(a->GetRace(), cfg.races)) ||
+				SpiderLegs::RaceMatches(a->GetRace(), cfg.excludeRaces)) {
 				return false;
 			}
 			// Leave alone: pets, summons, and spiders waiting in one of the game's own scripted ambushes.
@@ -220,7 +211,7 @@ namespace SpiderLurk
 				const auto* root = a->Get3D(false);
 				const float sc = root && root->world.scale > 0.05f ? root->world.scale : 1.0f;
 				Lurker      l;
-				if (!FindSpot(r, a->GetPosition(), sc, g_playerPos, taken, l.plan)) {
+				if (!FindSpot(r, a->GetPosition(), sc, SpiderLegs::Size(id), g_playerPos, taken, l.plan)) {
 					if (Log()) {
 						logger::info("LURK {:08X} '{}' found no ceiling spot it can climb to ({} rays)", id, a->GetName(), r.used);
 					}
@@ -243,8 +234,8 @@ namespace SpiderLurk
 		}
 	}
 
-	bool FindSpot(const Raycast::Caster& a_ray, const RE::NiPoint3& a_feet, float a_scale, const RE::NiPoint3& a_player,
-		const std::vector<RE::NiPoint3>& a_taken, Plan& a_out)
+	bool FindSpot(const Raycast::Caster& a_ray, const RE::NiPoint3& a_feet, float a_scale, float a_size,
+		const RE::NiPoint3& a_player, const std::vector<RE::NiPoint3>& a_taken, Plan& a_out)
 	{
 		const auto& cfg = Config::Get().lurk;
 		const float sc = a_scale;
@@ -287,14 +278,14 @@ namespace SpiderLurk
 				// Room for the legs: the ceiling must be about level all round.
 				bool flat = true;
 				for (int j = 0; j < 4 && flat; ++j) {
-					const V3     o = dirAt(j, 4) * (45.0f * sc);
+					const V3     o = dirAt(j, 4) * (45.0f * sc * Clamp(a_size, 0.7f, 1.6f));
 					Raycast::Hit e;
 					flat = surface(top.point + o - up * (50.0f * sc), top.point + o + up * (50.0f * sc), e) && std::fabs(e.point.z - top.point.z) < 25.0f * sc;
 				}
 				if (!flat || !a_ray.CastSolid(q, q - up * 150.0f, floor) || floor.normal.z < 0.6f || std::fabs(floor.point.z - a_feet.z) > 80.0f) {
 					continue;
 				}
-				if (std::ranges::any_of(a_taken, [&](const V3& t) { return (t - top.point).Length() < 180.0f * sc; })) {
+				if (std::ranges::any_of(a_taken, [&](const V3& t) { return (t - top.point).Length() < 180.0f * sc * (std::max)(1.0f, a_size); })) {
 					continue;
 				}
 				// Not too high, not too far to walk, and rather on the player's side of the spider.

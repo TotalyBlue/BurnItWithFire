@@ -9,6 +9,8 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
 
 - Out of combat, a frostbite spider picks a flat piece of ceiling it can really reach: floor, wall, ceiling.
 - It hangs there and drops when you walk under it or just past it, when it is hurt, or 10 s after a fight starts.
+- Works with spider replacers without patches: bone lengths and scales are read from the installed skeleton, and
+  skeletons it does not know climb with their own leg animation.
 - Leaves alone: giant spiders, pets, summons, and spiders in the game's own scripted ambushes.
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.
@@ -26,6 +28,7 @@ Push to GitHub. Actions builds it and attaches `SpiderPack.zip` to the run (also
 `tests/sim.cpp` runs the real climbing and lurking code in simulated rooms and caves, without the game:
 
     g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp -o sim && ./sim
+    g++ -std=c++23 -O2 -include tests/PCH.h tests/shape.cpp -o shape && ./shape
 
 ## License
 

@@ -15,9 +15,10 @@ namespace SpiderLurk
 		float        wall = 0;   // distance from the spot to that wall
 	};
 
+	// a_size: stance compared with the vanilla spider.
 	// Looks for a flat piece of ceiling near a_feet with a clear route: floor -> wall -> ceiling.
-	bool FindSpot(const Raycast::Caster& a_ray, const RE::NiPoint3& a_feet, float a_scale, const RE::NiPoint3& a_player,
-		const std::vector<RE::NiPoint3>& a_taken, Plan& a_out);
+	bool FindSpot(const Raycast::Caster& a_ray, const RE::NiPoint3& a_feet, float a_scale, float a_size,
+		const RE::NiPoint3& a_player, const std::vector<RE::NiPoint3>& a_taken, Plan& a_out);
 
 	void OnFrame(float a_delta);
 	void Reset();

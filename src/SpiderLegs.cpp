@@ -5,6 +5,7 @@
 #include "Raycast.h"
 #include "SpiderClimb.h"
 #include "SpiderRig.h"
+#include "SpiderShape.h"
 
 namespace SpiderLegs
 {
@@ -14,6 +15,10 @@ namespace SpiderLegs
 	{
 		constexpr int kMaxLegs = 8;
 		constexpr const SpiderRig::Rig* kRigs[] = { &SpiderRig::kFrostbite, &SpiderRig::kDwarven };
+
+		// For skeletons the IK does not know: no legs to drive, the whole model is tilted onto walls and ceilings and
+		// keeps its own leg animation.
+		constexpr SpiderRig::Rig kBodyOnly{ "body only", "", "", 0, -1.0f, 0.0f, 0, {} };
 
 		struct LegState
 		{
@@ -39,7 +44,9 @@ namespace SpiderLegs
 		{
 			std::mutex                    m;
 			RE::FormID                    id = 0;
-			const SpiderRig::Rig*         rig = nullptr;
+			const SpiderRig::Rig*         rig = nullptr;     // in use
+			const SpiderRig::Rig*         legRig = nullptr;  // named legs found on the skeleton, or null
+			SpiderShape::Shape            shape;
 			RE::NiPointer<RE::NiAVObject> root;
 			RE::NiAVObject*               body = nullptr;
 			RE::NiAVObject*               bone[kMaxLegs][5]{};
@@ -85,6 +92,10 @@ namespace SpiderLegs
 			RE::NiAVObject*                                           src[kMaxLegs][5]{};
 			RE::NiAVObject*                                           srcBody = nullptr;
 			bool                                                      hooked = false, hookFailed = false;
+
+			// Body only, when the graph could not be redirected: undo last frame's tilt before adding a new one.
+			RE::NiTransform clean, tilted;
+			bool            haveTilt = false;
 
 			Pub pub;
 		};
@@ -132,6 +143,14 @@ namespace SpiderLegs
 			return 2.0f * std::acos((std::min)(d, 1.0f)) * 180.0f / kPi;
 		}
 
+		float AngleBetweenM(const M3& a, const M3& b)
+		{
+			float p[4], q[4];
+			ToQuat(a, p);
+			ToQuat(b, q);
+			return AngleBetween(p, q);
+		}
+
 		bool Resolve(Spider& s, RE::NiAVObject* a_root, const SpiderRig::Rig& a_rig)
 		{
 			auto get = [&](const char* a_name) { return a_root->GetObjectByName(RE::BSFixedString(a_name)); };
@@ -153,8 +172,101 @@ namespace SpiderLegs
 				if (s.bone[i][1]->parent != s.bone[i][0] || s.bone[i][2]->parent != s.bone[i][1]) {
 					return false;
 				}
+				if (s.bone[i][4]->parent != (s.bone[i][3] ? s.bone[i][3] : s.bone[i][2]) || (s.bone[i][3] && s.bone[i][3]->parent != s.bone[i][2])) {
+					return false;
+				}
 			}
 			return true;
+		}
+
+		// Reads the real bone lengths, scales and in-between nodes. Rotations are not read: they are animated.
+		SpiderShape::Shape MeasureShape(const Spider& s, const SpiderRig::Rig& a_rig)
+		{
+			if (&a_rig != &SpiderRig::kFrostbite) {
+				return SpiderShape::Vanilla(a_rig);
+			}
+			SpiderShape::LegIn in[kMaxLegs];
+			for (int i = 0; i < a_rig.count; ++i) {
+				// Walk up from the leg to the body bone, collecting nodes a replacer has put in between.
+				int depth = 0;
+				for (const RE::NiAVObject* n = s.bone[i][0]->parent; n != s.body; n = n->parent) {
+					if (!n || ++depth > 8) {
+						return SpiderShape::Vanilla(a_rig);
+					}
+					const auto& l = n->local;
+					in[i].baseT = V3(l.translate) + (l.rotate * in[i].baseT) * l.scale;
+					in[i].baseR = l.rotate * in[i].baseR;
+					in[i].baseS *= l.scale;
+				}
+				for (int k = 0; k < 5; ++k) {
+					in[i].lt[k] = s.bone[i][k]->local.translate;
+					in[i].ls[k] = s.bone[i][k]->local.scale;
+				}
+				if (auto* foot = s.bone[i][4]->AsNode()) {
+					for (auto& c : foot->GetChildren()) {
+						if (c && c->AsNode()) {
+							in[i].toe = c->local.translate;
+							in[i].hasToe = true;
+							break;
+						}
+					}
+				}
+			}
+			const float rs = s.root->world.scale > 0.05f ? s.root->world.scale : 1.0f;
+			return SpiderShape::Measure(a_rig, in, s.body->parent->world.scale / rs, s.body->local.scale);
+		}
+
+		int CountNodes(RE::NiAVObject* a_n)
+		{
+			int   n = 1;
+			auto* node = a_n ? a_n->AsNode() : nullptr;
+			if (node) {
+				for (auto& c : node->GetChildren()) {
+					n += c ? CountNodes(c.get()) : 0;
+				}
+			}
+			return a_n ? n : 0;
+		}
+
+		// The animated bone closest to the root that carries most of the model.
+		RE::NiAVObject* FindTrunk(RE::Actor* a, RE::NiAVObject* a_root)
+		{
+			RE::BSTSmartPointer<RE::BSAnimationGraphManager> mgr;
+			if (!a->GetAnimationGraphManager(mgr) || !mgr) {
+				return nullptr;
+			}
+			std::vector<const void*> animated;
+			for (std::uint32_t gi = 0; gi < mgr->graphs.size(); ++gi) {
+				auto* g = mgr->graphs[gi].get();
+				if (!g || g->boneNodes.size() == 0 || g->boneNodes.size() > 1024 || !g->boneNodes.data()) {
+					continue;
+				}
+				for (std::uint32_t j = 0; j < g->boneNodes.size(); ++j) {
+					animated.push_back(g->boneNodes[j].node);
+				}
+			}
+			RE::NiAVObject* at = a_root;
+			for (int depth = 0; at && depth < 6; ++depth) {
+				RE::NiAVObject* big = nullptr;
+				int             most = 0;
+				if (auto* node = at->AsNode()) {
+					for (auto& c : node->GetChildren()) {
+						const int n = c && c->AsNode() ? CountNodes(c.get()) : 0;
+						if (n > most) {
+							most = n;
+							big = c.get();
+						}
+					}
+				}
+				if (!big || most < 5) {
+					return nullptr;
+				}
+				if (std::ranges::find(animated, static_cast<const void*>(big->AsNode())) != animated.end()) {
+					return big;
+				}
+				at = big;
+			}
+			return nullptr;
 		}
 
 		int Eligible(RE::Actor* a)
@@ -177,9 +289,25 @@ namespace SpiderLegs
 			return air ? 1 : 0;
 		}
 
+		void RestoreTilt(Spider& s)
+		{
+			if (!s.haveTilt) {
+				return;
+			}
+			s.haveTilt = false;
+			auto& l = s.body->local;
+			if (AngleBetweenM(l.rotate, s.tilted.rotate) < 0.05f && (l.translate - s.tilted.translate).Length() < 0.01f) {
+				l = s.clean;  // the animation has not written this bone since
+			}
+		}
+
 		void CopyGraphPose(Spider& s)
 		{
 			if (!s.hooked) {
+				if (s.haveTilt) {
+					RestoreTilt(s);
+					Refresh(s.body);
+				}
 				return;
 			}
 			for (const auto& r : s.redir) {
@@ -190,6 +318,7 @@ namespace SpiderLegs
 
 		void Unhook(Spider& s)
 		{
+			RestoreTilt(s);
 			if (!s.hooked) {
 				return;
 			}
@@ -376,11 +505,45 @@ namespace SpiderLegs
 
 		V3 HomeWorld(const Spider& s, int i, const V3& a_anchor, const V3& a_right, const V3& a_fwd)
 		{
-			const auto& hm = s.rig->legs[i].home;
-			return a_anchor + (a_right * hm[0] + a_fwd * hm[1]) * s.scale;
+			const V3& hm = s.shape.home[i];
+			return a_anchor + (a_right * hm.x + a_fwd * hm.y) * s.scale;
 		}
 
 		V3 InPlane(const V3& a_v, const V3& a_up) { return a_v - a_up * a_v.Dot(a_up); }
+
+		int g_fitLogs = 0;
+
+		// Always logged (a few per load): it answers "which replacer skeleton did it see".
+		void LogFit(RE::Actor* a, const Spider& s, float a_mean)
+		{
+			if (g_fitLogs++ >= 12) {
+				return;
+			}
+			const auto& h = s.shape.home;
+			logger::info("SPIDERFIT {:08X} '{}' race={} rig={} pose {:.0f} deg from rest, {} proportions, size {:.2f}, front foot ({:.0f},{:.0f}) back foot ({:.0f},{:.0f})", s.id,
+				a->GetName(), a->GetRace() ? a->GetRace()->formEditorID.c_str() : "", s.rig->name, a_mean, s.shape.measured ? "replacer" : "vanilla", s.shape.size, h[0].x, h[0].y,
+				h[s.rig->count - 2].x, h[s.rig->count - 2].y);
+		}
+
+		bool UseBodyOnly(RE::Actor* a, Spider& s)
+		{
+			if (!Config::Get().spider.anySkeleton) {
+				return false;
+			}
+			auto* trunk = FindTrunk(a, s.root.get());
+			if (!trunk || !trunk->parent) {
+				return false;
+			}
+			s.rig = &kBodyOnly;
+			s.body = s.srcBody = trunk;
+			s.shape = {};
+			s.fit = 1;
+			if (g_fitLogs++ < 12) {
+				logger::info("SPIDERFIT {:08X} '{}' race={} unknown skeleton: climbs by tilting '{}', keeps its own legs", s.id, a->GetName(),
+					a->GetRace() ? a->GetRace()->formEditorID.c_str() : "", trunk->name.c_str() ? trunk->name.c_str() : "");
+			}
+			return true;
+		}
 
 		void Update(RE::Actor* a, Spider& s, const World& a_w, float dt, float now, float a_playerDist)
 		{
@@ -390,43 +553,57 @@ namespace SpiderLegs
 			s.scale = s.root->world.scale > 0.05f ? s.root->world.scale : 1.0f;
 			const float sc = s.scale;
 
-			// Rest-pose fit check: the IK assumes the vanilla skeleton's bone orientations. A replacer skeleton whose
-			// legs are built differently never comes close to the rig's rest pose, so it is left completely vanilla.
-			if (s.fit != 1) {
+			// Rest-pose fit check: the IK assumes the vanilla skeleton's bone angles. A replacer whose legs are built
+			// differently never comes close to the rig's rest pose and only gets its body tilted. Keeps checking.
+			if (s.legRig && (s.fit != 1 || !rig.count)) {
 				float sum = 0;
 				int   cnt = 0;
-				for (int i = 0; i < rig.count; ++i) {
+				for (int i = 0; i < s.legRig->count; ++i) {
 					for (int k = 0; k < 5; ++k) {
 						if (!s.bone[i][k]) {
 							continue;
 						}
-						const auto* n = s.src[i][k] ? s.src[i][k] : s.bone[i][k];
-						float       q[4];
-						ToQuat(n->local.rotate, q);
-						sum += AngleBetween(q, rig.legs[i].rest[k]);
+						float q[4];
+						ToQuat(s.bone[i][k]->local.rotate, q);
+						sum += AngleBetween(q, s.legRig->legs[i].rest[k]);
 						++cnt;
 					}
 				}
 				const float mean = cnt ? sum / static_cast<float>(cnt) : 180.0f;
 				s.fitMin = (std::min)(s.fitMin, mean);
 				s.fitT += dt;
-				if (mean <= c.fitMaxDeg) {
-					s.fit = 1;
-					if (c.log || s.fitLogged) {
-						logger::info("SPIDERFIT {:08X} '{}' rig={} fits (pose {:.0f} deg from rest after {:.1f}s)", s.id, a->GetName(), rig.name, mean, s.fitT);
+				if (mean <= c.fitMaxDeg && !SpiderClimb::Active(s.id) && s.w <= 0.0f) {
+					std::lock_guard lk(s.m);
+					if (!rig.count) {
+						Unhook(s);
+						Resolve(s, s.root.get(), *s.legRig);
+						s.srcBody = s.body;
+						s.rig = s.legRig;
+						s.hookFailed = false;
+						s.init = false;
 					}
-				} else if (!s.fitLogged && s.fitT >= c.fitWarnSec) {
-					s.fitLogged = true;
-					logger::info("SPIDERFIT {:08X} '{}' rig={} skeleton does not match the vanilla rest pose (closest {:.0f} deg > fFitMaxDeg {:.0f}) - legs left vanilla", s.id,
-						a->GetName(), rig.name, s.fitMin, c.fitMaxDeg);
+					s.shape = MeasureShape(s, *s.legRig);
+					s.fit = 1;
+					LogFit(a, s, mean);
+					return;
+				}
+				if (s.fit != 1 && s.fitT >= c.fitWarnSec) {
+					if (!s.fitLogged) {
+						s.fitLogged = true;
+						logger::info("SPIDERFIT {:08X} '{}' leg angles differ from vanilla (closest {:.0f} deg > fFitMaxDeg {:.0f}): keeps its own leg animation", s.id,
+							a->GetName(), s.fitMin, c.fitMaxDeg);
+					}
+					std::lock_guard lk(s.m);
+					UseBodyOnly(a, s);
+					return;
 				}
 			}
 			const bool fits = s.fit == 1;
 			if (fits) {
-				if (c.omni) {
+				if (c.omni && rig.count) {
 					PatchActorMovement(a, s);
 				}
-				if (c.maxTurnDeg > 0.0f) {
+				if (c.maxTurnDeg > 0.0f && rig.count) {
 					Host::SetMaxTurn(s.id, c.maxTurnDeg, 0.5f);  // FluidMotionNPC route legs turn it no faster than this
 				}
 			}
@@ -442,7 +619,9 @@ namespace SpiderLegs
 
 			const int  el = Eligible(a);
 			s.airT = el == 1 ? s.airT + dt : 0.0f;
-			const bool ok = fits && (el == 0 || (el == 1 && s.airT < 0.3f));
+			// Without IK legs it only needs help on a wall or ceiling, and to roll upright again.
+			const bool need = rig.count || crawl || (s.w > 0.0f && s.nS.Dot(baseUp) < 0.98f);
+			const bool ok = fits && need && (el == 0 || (el == 1 && (s.airT < 0.3f || !rig.count)));
 			if (ok != s.prevOk && c.log) {
 				static int fadeLogs = 0;
 				if (fadeLogs++ < 40) {
@@ -491,8 +670,9 @@ namespace SpiderLegs
 				}
 			} else {
 				World w = a_w;
-				w.upR = 30.0f * sc;
-				w.downR = 90.0f * sc;
+				const float size = s.shape.size;
+				w.upR = 30.0f * sc * (std::max)(1.0f, size);
+				w.downR = 90.0f * sc * (std::max)(1.0f, size);
 				const V3    bodyUp = Norm(s.nS, baseUp);
 				const V3    fwdL = Norm(InPlane(fwdB, bodyUp), fwdB);
 				const V3    rightL = fwdL.Cross(bodyUp);
@@ -501,14 +681,14 @@ namespace SpiderLegs
 				s.speedMax = (std::max)(s.speedMax, speed);
 				const V3    dir = speed > 8.0f ? velS * (1.0f / speed) : fwdL;
 				const float lat = speed > 8.0f ? std::fabs(dir.Dot(rightL)) : 0.0f;
-				const float thr = (std::min)(c.stepDist + c.stepDistSpeed * speed, c.stepDistMax) * (1.0f - (1.0f - c.sideStep) * lat) * sc;
+				const float thr = (std::min)(c.stepDist + c.stepDistSpeed * speed, c.stepDistMax) * (1.0f - (1.0f - c.sideStep) * lat) * sc * size;
 				const float stride = thr * (1.0f + c.overshoot);
 				const float swingFrac = c.swingFracSlow + (c.swingFrac - c.swingFracSlow) * Smooth(speed, 40.0f, 300.0f);
 				const float dur = Clamp(swingFrac * stride / (std::max)(speed, c.swingSlow), c.swingMin, c.swingMax);
 
 				auto target = [&](int i, float tAhead, V3& a_pt, V3& a_n) {
-					const auto& hm = rig.legs[i].home;
-					const float om = std::fabs(s.omega) > 0.2f ? s.omega : 0.0f, r = (std::max)(std::hypot(hm[0], hm[1]) * sc, 1.0f);
+					const V3&   hm = s.shape.home[i];
+					const float om = std::fabs(s.omega) > 0.2f ? s.omega : 0.0f, r = (std::max)(std::hypot(hm.x, hm.y) * sc, 1.0f);
 					const float lead = Clamp(om * 0.25f, -c.overshoot * thr / r, c.overshoot * thr / r);
 					const M3    R = AxisAngle(bodyUp, -(om * tAhead + lead));
 					const V3    home = HomeWorld(s, i, anchor + velS * tAhead, R * rightL, R * fwdL);
@@ -521,7 +701,7 @@ namespace SpiderLegs
 						auto&       L = s.leg[i];
 						const V3    h = HomeWorld(s, i, anchor, rightL, fwdL);
 						const float ph = ((rig.legs[i].row + (rig.legs[i].right ? 1 : 0)) & 1) ? -1.0f : 1.0f;
-						w.Ground(h + fwdL * (ph * 0.35f * c.stepDist * sc), bodyUp, L.plant, L.nrm);
+						w.Ground(h + fwdL * (ph * 0.35f * c.stepDist * sc * size), bodyUp, L.plant, L.nrm);
 						L.swing = false;
 					}
 					s.init = true;
@@ -603,7 +783,7 @@ namespace SpiderLegs
 					L.from = L.plant;
 					L.to = pt;
 					L.toN = pn;
-					L.apex = c.stepHeight * sc + (std::max)(0.0f, (L.to - L.from).Dot(bodyUp));
+					L.apex = c.stepHeight * sc * size + (std::max)(0.0f, (L.to - L.from).Dot(bodyUp));
 					++swinging;
 					++started;
 				}
@@ -654,6 +834,8 @@ namespace SpiderLegs
 					const float k = 1.0f - std::exp(-dt / (std::max)(c.bodyTime, 0.01f));
 					s.offZ += (offT - s.offZ) * k;
 					s.nS = Norm(s.nS + (n - s.nS) * (k * 0.7f), baseUp);
+				} else if (!rig.count) {
+					s.nS = Norm(s.nS + (baseUp - s.nS) * (1.0f - std::exp(-dt / 0.12f)), baseUp);
 				}
 			}
 
@@ -686,7 +868,7 @@ namespace SpiderLegs
 					const V3 f = s.pub.foot[i];
 					if (s.havePrevFoot && s.w > 0.5f && jumpLogs < 60) {
 						const float d = (f - s.prevFoot[i]).Length();
-						if (d > 40.0f * sc + 3.5f * s.vel.Length() * dt) {
+						if (d > 40.0f * sc * s.shape.size + 3.5f * s.vel.Length() * dt) {
 							++jumpLogs;
 							const auto& L = s.leg[i];
 							logger::info("SPIDERJUMP {:08X} leg={} moved {:.1f} in {:.0f}ms swing={} t={:.2f} dur={:.2f} speed={:.0f} from=({:.0f},{:.0f},{:.0f}) to=({:.0f},{:.0f},{:.0f}) foot=({:.0f},{:.0f},{:.0f})",
@@ -736,10 +918,19 @@ namespace SpiderLegs
 			const bool excluded = MatchesAny(a->GetRace(), Config::Get().spider.excludeRaces);
 			for (const auto* r : kRigs) {
 				if (!excluded && Resolve(*n, root, *r)) {
-					n->rig = r;
+					n->rig = n->legRig = r;
+					n->shape = SpiderShape::Vanilla(*r);
 					n->srcBody = n->body;
 					std::memcpy(n->src, n->bone, sizeof(n->src));
 					break;
+				}
+			}
+			if (!n->rig) {
+				std::memset(n->bone, 0, sizeof(n->bone));
+				n->body = nullptr;
+				// No legs it knows, but called a spider: climb without IK.
+				if (!excluded && MatchesAny(a->GetRace(), Config::Get().spider.races) && !UseBodyOnly(a, *n)) {
+					n->rig = nullptr;
 				}
 			}
 			{
@@ -780,6 +971,20 @@ namespace SpiderLegs
 		return s && s->rig && s->fit == 1;
 	}
 
+	bool IsFrostbite(RE::FormID a_id)
+	{
+		const auto s = Find(a_id);
+		return s && s->legRig == &SpiderRig::kFrostbite;
+	}
+
+	float Size(RE::FormID a_id)
+	{
+		const auto s = Find(a_id);
+		return s ? s->shape.size : 1.0f;
+	}
+
+	bool RaceMatches(const RE::TESRace* a_race, const std::vector<std::string>& a_pats) { return MatchesAny(a_race, a_pats); }
+
 	void Reset()
 	{
 		std::lock_guard lk(g_mutex);
@@ -791,57 +996,13 @@ namespace SpiderLegs
 		}
 		g_table.clear();
 		g_restLogs = 0;
+		g_fitLogs = 0;
 	}
 
 	namespace
 	{
-		struct Chain
-		{
-			int             n = 0;
-			RE::NiAVObject* node[5]{};
-			M3              lr[5], wr[5];
-			V3              lt[5], wt[5];
-			M3              pr;
-			V3              pt{};
-			float           sc = 1.0f;
-
-			void Fk(int from)
-			{
-				for (int k = from; k < n; ++k) {
-					const M3& Mp = k ? wr[k - 1] : pr;
-					const V3& tp = k ? wt[k - 1] : pt;
-					wr[k] = Mp * lr[k];
-					wt[k] = tp + (Mp * lt[k]) * sc;
-				}
-			}
-			void Rot(int k, const M3& a_dR)
-			{
-				const M3& P = k ? wr[k - 1] : pr;
-				lr[k] = P.Transpose() * a_dR * P * lr[k];
-			}
-		};
-
-		void Solve2(Chain& C, int a, int b, int c, const V3& a_target, const V3& a_pole)
-		{
-			const V3    A = C.wt[a], B = C.wt[b], Cc = C.wt[c];
-			const float l1 = (B - A).Length(), l2 = (Cc - B).Length();
-			const V3    AT = a_target - A;
-			const float d = AT.Length();
-			if (l1 < 1e-3f || l2 < 1e-3f || d < 1e-3f) {
-				return;
-			}
-			const V3    dir = AT * (1.0f / d);
-			const float dc = Clamp(d, std::fabs(l1 - l2) + 0.5f, l1 + l2 - 0.2f);
-			const float along = (l1 * l1 - l2 * l2 + dc * dc) / (2.0f * dc);
-			const float h = std::sqrt((std::max)(l1 * l1 - along * along, 0.0f));
-			const V3    pole = Norm(a_pole - dir * a_pole.Dot(dir), Norm((B - A) - dir * (B - A).Dot(dir), { 0, 0, 1 }));
-			const V3    newB = A + dir * along + pole * h;
-			C.Rot(a, RotBetween(Norm(B - A, dir), Norm(newB - A, dir)));
-			C.Fk(a);
-			const V3 B2 = C.wt[b], C2 = C.wt[c];
-			C.Rot(b, RotBetween(Norm(C2 - B2, dir), Norm(A + dir * dc - B2, dir)));
-			C.Fk(b);
-		}
+		using SpiderShape::Chain;
+		using SpiderShape::Solve2;
 
 		bool Finite(const V3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 
@@ -1007,6 +1168,10 @@ namespace SpiderLegs
 		RE::NiAVObject* body = s.body;
 		if (s.srcBody && s.srcBody != body) {
 			body->local = s.srcBody->local;
+		} else if (!rig.count) {
+			RestoreTilt(s);
+			Refresh(body);
+			s.clean = body->local;
 		}
 		{
 			const RE::NiAVObject* bp = body->parent;
@@ -1015,7 +1180,7 @@ namespace SpiderLegs
 			const V3              lt = body->local.translate;
 			const V3              animW = V3(bp->world.translate) + (PR * lt) * PS;
 			const V3              O = V3(root->world.translate) + p.orel;
-			const V3              tgt = O + (Rtilt * (PR * V3{ lt.x, lt.y, rig.bodyZ })) * PS;
+			const V3              tgt = O + (Rtilt * (PR * V3{ lt.x, lt.y, rig.count ? rig.bodyZ : lt.z })) * PS;
 			float                 q[4], r[4], len = 0;
 			ToQuat(Rtilt, q);
 			const float sg = q[3] < 0.0f ? -1.0f : 1.0f;
@@ -1029,6 +1194,10 @@ namespace SpiderLegs
 				}
 				RotateWorld(body, FromQuat(r));
 				MoveWorld(body, animW + (tgt - animW) * w);
+				if (!rig.count && !s.hooked) {
+					s.tilted = body->local;
+					s.haveTilt = true;
+				}
 			}
 			Refresh(body);
 		}
@@ -1053,6 +1222,7 @@ namespace SpiderLegs
 				}
 				C.node[ci] = b[k];
 				C.lt[ci] = sn->local.translate;
+				C.ls[ci] = sn->local.scale;
 				ToQuat(sn->local.rotate, aq[ci]);
 				C.lr[ci] = FromQuat(L.rest[k]);
 				tipC = ci;
@@ -1067,7 +1237,7 @@ namespace SpiderLegs
 			}
 			V.Fk(0);
 			const V3 tipAnim = V.wt[tipC];
-			const V3 tipT = p.foot[i] + p.nrm[i] * (rig.tipH * sc);
+			const V3 tipT = p.foot[i] + p.nrm[i] * (s.shape.tipH[i] * sc);
 			const V3 goal = tipAnim + (tipT - tipAnim) * w;
 			C.Fk(0);
 
@@ -1081,7 +1251,7 @@ namespace SpiderLegs
 			const V3 out = Norm(ob - upB * ob.Dot(upB), fwdB);
 			const V3 pole = Norm(upB + out * 0.3f, upB);
 			if (L.hasLow) {
-				const V3    off = (Rtilt * (R0 * V3{ L.ankle[0], L.ankle[1], L.ankle[2] })) * sc;
+				const V3    off = (Rtilt * (R0 * s.shape.ankle[i])) * sc;
 				V3          ankle = goal + off;
 				const V3    P1 = C.wt[1];
 				const float reach = ((C.wt[2] - P1).Length() + (C.wt[3] - C.wt[2]).Length()) * 0.97f;
@@ -1106,7 +1276,7 @@ namespace SpiderLegs
 
 			bool ok = true;
 			for (int ci = 0; ci < C.n && ok; ++ci) {
-				ok = Finite(C.wt[ci]) && (C.wt[ci] - C.pt).Length() < 400.0f * sc;
+				ok = Finite(C.wt[ci]) && (C.wt[ci] - C.pt).Length() < 400.0f * sc * (std::max)(1.0f, s.shape.size);
 			}
 			float fin[5][4];
 			for (int ci = 0; ci < C.n && ok; ++ci) {

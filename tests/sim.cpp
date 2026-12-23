@@ -8,7 +8,7 @@
 using V=RE::NiPoint3; using namespace RE;
 Config::Data g; namespace Config{const Data&Get(){return g;}}
 namespace Host{bool Enabled(){return true;}bool Traversing(FormID){return false;}void Claim(FormID,float){}bool OnNavmesh(Actor*,Actor*){return true;}void NoteDriven(FormID,float){}}
-namespace SpiderLegs{bool Has(FormID){return true;}}
+namespace SpiderLegs{bool Has(FormID){return true;}bool frost=true;bool IsFrostbite(FormID){return frost;}float Size(FormID){return 1;}bool RaceMatches(const TESRace*r,const std::vector<std::string>&p){for(auto&x:p)if(r->formEditorID.find(x)!=std::string::npos)return true;return false;}}
 struct World{TESObjectCELL cell;TESBoundObject stat,cage;TESObjectREFR rs{&stat},rc{&cage};hkpCollidable solid{COL_LAYER::kStatic,&rs},bars{COL_LAYER::kStatic,&rc};PlayerCharacter pl;std::vector<std::unique_ptr<Actor>> sp;ProcessLists pr;
  World(){cage.m.m="dungeons\\cage01.nif";PlayerCharacter::s=&pl;ProcessLists::s=&pr;pl.id=0x14;pl.cell=&cell;pl.actor=true;SpiderLurk::Reset();SpiderClimb::Reset();}
  void quad(V a,V b,V c,V d,V in,hkpCollidable*k=nullptr){V n=(b-a).Cross(c-a);n=n*(1/n.Length());if(n.Dot(in-a)<0)n=n*-1;k=k?k:&solid;cell.w.tris.push_back({a,b,c,n,k});V m=(c-a).Cross(d-a);m=m*(1/m.Length());if(m.Dot(in-a)<0)m=m*-1;cell.w.tris.push_back({a,c,d,m,k});}
@@ -32,6 +32,7 @@ int main(){
   V before=a->pos;SpiderClimb::OnSave();check("on the floor in the save",a->pos.z<5);w.step(1/60.f);check("back on the ceiling next frame",(a->pos-before).Length()<3);
   float x=a->pos.x;w.pl.pos={x,-560,0};auto y=a->pos.y;run(w,1,60,[]{return false;});bool early=!holds(a)&&std::fabs(-560-y)>400;check("does not drop while the player is far",!early);
   float dropd=-1;run(w,10,60,[&]{w.pl.pos.y+=(y>w.pl.pos.y?1:-1)*200/60.f;if(!SpiderClimb::Active(a->id)&&dropd<0){dropd=std::fabs(y-w.pl.pos.y);}return a->started&&a->pos.z<2;});std::cout<<"    lets go at "<<dropd<<", lands "<<std::fabs(a->pos.y-w.pl.pos.y)<<" from the player\n";check("drops and starts the fight",a->started==1&&a->pos.z<2);check("lands close to a walking player",std::fabs(a->pos.y-w.pl.pos.y)<100);}
+ std::cout<<"Replacers\n";for(auto rc:{"MyModTarantulaRace","GiantSpiderOfDoomRace"})for(bool fr:{true,false}){SpiderLegs::frost=fr;World w;w.room(lo,hi,0,1);w.pl.pos={0,5000,0};auto*a=w.spider({0,0,0},rc);bool up=run(w,30,60,[&]{return holds(a);})>0;bool want=fr&&rc[0]=='M';check(std::format("{} {} bones: {}",rc,fr?"with frostbite":"with other",want?"lurks":"stays down").c_str(),up==want);}SpiderLegs::frost=true;
  std::cout<<"Unloading, damage and being spotted\n";{World w;w.room(lo,hi,0,1);w.pl.pos={0,5000,0};auto*a=w.spider({0,0,0});run(w,30,60,[&]{return holds(a);});w.step(1/60.f);a->av.hp=60;w.step(1/60.f);check("shot while hanging: drops",!SpiderClimb::Active(a->id)&&a->started==1);}
  {World w;w.room(lo,hi,0,1);w.pl.pos={0,5000,0};auto*a=w.spider({0,0,0});run(w,30,60,[&]{return holds(a);});a->loaded=false;w.step(1/60.f);check("unloaded while hanging: left on the floor",a->pos.z<5);}
  {World w;w.room(lo,hi,0,1);w.pl.pos={0,5000,0};auto*a=w.spider({0,0,0});run(w,30,60,[&]{return a->pos.z>150;});a->combat=true;w.step(1/60.f);w.step(1/60.f);check("spotted mid-climb: lets go",SpiderClimb::PerchState(a->id)==SpiderClimb::Perch::kNone);}
@@ -45,5 +46,5 @@ int main(){
  stays("scripted ambush spider",[](World&w,Actor*a,V l,V h){w.room(l,h,0,1);a->av.ag=0;});
  stays("player already close",[](World&w,Actor*,V l,V h){w.room(l,h,0,1);w.pl.pos={200,0,0};});
  for(float rough:{15.f,30.f,50.f}){int up=0,none=0,fell=0;logger::quiet=true;for(int s=0;s<40;s++){World w;w.room(lo,hi,rough,100+s);w.pl.pos={0,5000,0};auto*a=w.spider({float(s%5)*60-120,float(s%7)*50-150,5});bool tried=false;bool ok=run(w,60,s%2?60:30,[&]{tried|=SpiderClimb::Active(a->id);return holds(a);})>0;if(ok){run(w,20,60,[]{return false;});ok=holds(a);}up+=ok;none+=!ok&&!tried;fell+=!ok&&tried;}logger::quiet=false;std::cout<<"Lumpy cave, bumps up to "<<rough<<": "<<up<<"/40 hang, "<<none<<" found no route, "<<fell<<" failed the climb\n";}
- std::cout<<"Search cost\n";for(int lumpy:{0,1}){World w;w.room(lo,hi,lumpy?50:0,7);w.cell.w.casts=0;Raycast::Caster r;Actor*a=w.spider({0,0,0});r.Init(a);SpiderLurk::Plan p;bool f=SpiderLurk::FindSpot(r,a->pos,1,{0,5000,0},{},p);std::cout<<"    found="<<f<<" rays="<<w.cell.w.casts<<"\n";}
+ std::cout<<"Search cost\n";for(int lumpy:{0,1}){World w;w.room(lo,hi,lumpy?50:0,7);w.cell.w.casts=0;Raycast::Caster r;Actor*a=w.spider({0,0,0});r.Init(a);SpiderLurk::Plan p;bool f=SpiderLurk::FindSpot(r,a->pos,1,1,{0,5000,0},{},p);std::cout<<"    found="<<f<<" rays="<<w.cell.w.casts<<"\n";}
  std::cout<<(fails?"FAILED\n":"ALL PASSED\n");return fails;}
