@@ -8,14 +8,14 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
 ## What it does now
 
 - Out of combat, a frostbite spider picks a flat piece of ceiling it can really reach: floor, wall, ceiling.
-- It hangs there and drops when you walk under it or just past it, when it is hurt, or 10 s after a fight starts.
+- It hangs there and drops when it has noticed you and you walk under it or just past it, when it is hurt, or 10 s after a fight starts.
 - In a group some hang and the rest stay on the floor (`fShare`, `iMaxLurkers`).
-- Some prefer walls. Hanging spiders find their way over walls and ceilings after the player, wait a little way off, and
-  shuffle about while they wait. In a long fight they close in and drop one after another.
+- Some prefer walls. Hanging spiders wander at random until they notice the player (the game's own detection). Then they
+  creep closer over walls and ceilings and wait a little way off. In a long fight they close in and drop one after another.
 - Hurt on the floor, a spider may run up the nearest wall, rest, and come back overhead. Hit while hanging, it may scuttle
   off instead of dropping.
-- In a fight, giant spiders run up the walls and over the ceiling at their target, weaving, and drop next to it. A hard hit
-  knocks them off. Smaller ones run faster, circle and back off less, and join each other's fights.
+- In a fight, giant spiders run up the walls and over the ceiling at their target, weaving, and leap at it. A hard hit
+  knocks them off. Smaller ones run faster, circle and back off less, and join fights they can see nearby.
 - Leaves alone: giant spiders, pets, summons, and spiders in the game's own scripted ambushes.
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.
