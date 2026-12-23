@@ -8,7 +8,7 @@
 using V=RE::NiPoint3; using namespace RE;
 Config::Data g; namespace Config{const Data&Get(){return g;}}
 namespace Host{bool Enabled(){return true;}bool Traversing(FormID){return false;}void Claim(FormID,float){}bool OnNavmesh(Actor*,Actor*){return true;}void NoteDriven(FormID,float){}}
-namespace SpiderLegs{bool Has(FormID){return true;}}
+namespace SpiderLegs{bool Has(FormID){return true;}bool RaceMatches(const TESRace*r,const std::vector<std::string>&p){for(auto&x:p)if(r->formEditorID.find(x)!=std::string::npos)return true;return false;}}
 struct World{TESObjectCELL cell;TESBoundObject stat,cage;TESObjectREFR rs{&stat},rc{&cage};hkpCollidable solid{COL_LAYER::kStatic,&rs},bars{COL_LAYER::kStatic,&rc};PlayerCharacter pl;std::vector<std::unique_ptr<Actor>> sp;ProcessLists pr;
  World(){cage.m.m="dungeons\\cage01.nif";PlayerCharacter::s=&pl;ProcessLists::s=&pr;pl.id=0x14;pl.cell=&cell;pl.actor=true;SpiderLurk::Reset();SpiderClimb::Reset();}
  void quad(V a,V b,V c,V d,V in,hkpCollidable*k=nullptr){V n=(b-a).Cross(c-a);n=n*(1/n.Length());if(n.Dot(in-a)<0)n=n*-1;k=k?k:&solid;cell.w.tris.push_back({a,b,c,n,k});V m=(c-a).Cross(d-a);m=m*(1/m.Length());if(m.Dot(in-a)<0)m=m*-1;cell.w.tris.push_back({a,c,d,m,k});}

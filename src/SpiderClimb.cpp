@@ -46,6 +46,7 @@ namespace SpiderClimb
 			std::vector<V3> path;                // points along the surface to follow, if any
 			std::size_t     pathAt = 0;
 			float           pathSpeed = 0.0f;
+			float           weave = 0.0f, weaveAt = 0.0f;
 			V3              look{};
 			bool            haveLook = false;
 			bool            lipOn = false;       // chasing: climbing out and over an overhang
@@ -527,7 +528,8 @@ namespace SpiderClimb
 			if (onPath) {
 				// On to the next point when close to this one, or already nearer the one after it.
 				while (c.pathAt + 1 < c.path.size() &&
-					   ((c.path[c.pathAt] - c.A).Length() < 30.0f * sc || (c.path[c.pathAt + 1] - c.A).Length() < (c.path[c.pathAt + 1] - c.path[c.pathAt]).Length())) {
+					   ((c.path[c.pathAt] - c.A).Length() < 30.0f * sc || (c.path[c.pathAt + 1] - c.A).Length() < (c.path[c.pathAt + 1] - c.path[c.pathAt]).Length() ||
+						   (c.weave > 0.0f && (c.path[c.pathAt] - c.A).Length() < 110.0f * sc && (c.A - c.path[c.pathAt]).Dot(c.path[c.pathAt + 1] - c.path[c.pathAt]) > 0.0f))) {
 					++c.pathAt;
 				}
 			}
@@ -580,6 +582,11 @@ namespace SpiderClimb
 				const V3 w = c.path[c.pathAt], next = c.path[(std::min)(c.pathAt + 1, c.path.size() - 1)];
 				const V3 a1 = OnPlane(w - c.A, c.nT, OnPlane(next - c.A, c.nT, c.fwd));
 				m = (w - c.A).Length() > 4.0f ? a1 : m;
+				if (c.weave > 0.0f && c.pathAt + 2 < c.path.size()) {
+					// Side to side, unevenly, so it can't be led like something running straight.
+					c.weaveAt += dt * (4.2f + 1.6f * std::sin(c.t * 1.7f));
+					m = OnPlane(AxisAngle(c.nT, c.weave * kDeg * std::sin(c.weaveAt)) * m, c.nT, m);
+				}
 			}
 			V3 corr{};
 			{
@@ -619,6 +626,9 @@ namespace SpiderClimb
 				if (const float cap = Config::Get().spider.maxTurnDeg; cap > 0.0f) {
 					rate = (std::min)(rate, cap);
 				}
+				if (onPath && c.pathSpeed > 250.0f) {
+					rate = 300.0f;  // running for it
+				}
 				const float lim = rate * kDeg * dt;
 				c.fwd = OnPlane(AxisAngle(c.n, Clamp(ang, -lim, lim)) * c.fwd, c.n, m);
 			}
@@ -628,7 +638,8 @@ namespace SpiderClimb
 			const float cs = c.fwd.Dot(m);
 			const float factor = cs >= 0.0f ? cfg.sideFrac + (1.0f - cfg.sideFrac) * cs : cfg.sideFrac + (cfg.backFrac - cfg.sideFrac) * -cs;
 			float       want = c.arrived ? 0.0f : cfg.speed * factor * (c.pursue ? Smooth(dist3, stop, stop + 120.0f * sc) : Smooth(dist3, 18.0f * sc, 120.0f * sc)) * (struggling ? 0.4f : 1.0f);
-			if (c.perch && !c.arrived) {
+			// (Chasing too: it used to stand frozen a hair short of its target until the time ran out, big ones most of all.)
+			if ((c.perch || c.pursue) && !c.arrived) {
 				want = (std::max)(want, 40.0f * sc);  // the slow-down above reaches 0 just short of the spot
 			}
 			if (onPath && !c.arrived) {
@@ -638,7 +649,7 @@ namespace SpiderClimb
 			if (below) {
 				want = (std::max)(want, 0.5f * cfg.speed);
 			}
-			c.speed = want > c.speed ? (std::min)(want, c.speed + cfg.accel * dt) : (std::max)(want, c.speed - 2.0f * cfg.accel * dt);
+			c.speed = want > c.speed ? (std::min)(want, c.speed + cfg.accel * (onPath && c.pathSpeed > 250.0f ? 2.0f : 1.0f) * dt) : (std::max)(want, c.speed - 2.0f * cfg.accel * dt);
 
 			if (c.speed > 1.0f) {
 				Step        st;
@@ -908,6 +919,7 @@ namespace SpiderClimb
 			c.goal = c.path.back();
 			c.landing = a_landing;
 			c.pathSpeed = a_speed;
+			c.weave = 0.0f;
 			c.topOn = c.viaOn = c.arrived = false;
 			c.stuck = c.flip = c.progT = 0.0f;
 			c.recov = 0;
@@ -930,6 +942,14 @@ namespace SpiderClimb
 		if (auto* c = FindC(a_id); c && c->hung && !a_path.empty()) {
 			c->creep = true;
 			SetPath(*c, std::move(a_path), a_landing, a_speed);
+		}
+	}
+
+	void Weave(RE::FormID a_id, float a_deg)
+	{
+		if (auto* c = FindC(a_id)) {
+			c->weave = a_deg;
+			c->weaveAt = static_cast<float>(std::rand() % 628) * 0.01f;
 		}
 	}
 

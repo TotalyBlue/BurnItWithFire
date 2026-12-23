@@ -780,6 +780,8 @@ namespace SpiderLegs
 		return s && s->rig && s->fit == 1;
 	}
 
+	bool RaceMatches(const RE::TESRace* a_race, const std::vector<std::string>& a_pats) { return MatchesAny(a_race, a_pats); }
+
 	void Reset()
 	{
 		std::lock_guard lk(g_mutex);
@@ -949,6 +951,11 @@ namespace SpiderLegs
 				copy->movementTypeData = orig->movementTypeData;
 				const auto before = orig->movementTypeData.defaultData;
 				PatchSpeeds(copy->movementTypeData.defaultData);
+				if (const auto& f = Config::Get().fight; f.enabled && MatchesAny(race, f.races) && !MatchesAny(race, f.rushRaces)) {
+					for (int d : { SPEED_DIRECTIONS::kLeft, SPEED_DIRECTIONS::kRight, SPEED_DIRECTIONS::kForward, SPEED_DIRECTIONS::kBack }) {
+						copy->movementTypeData.defaultData.speeds[d][MaxSpeeds::kRun] *= f.runSpeed;
+					}
+				}
 				race->baseMoveTypes[slot] = copy;
 				g_saved.push_back({ race, slot, orig, copy });
 				if (c.log) {

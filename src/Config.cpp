@@ -140,6 +140,25 @@ namespace Config
 			lu.log = ini.GetBoolValue("Lurk", "bLog", lu.log);
 		}
 
+		{
+			auto& f = d.fight;
+			auto  ff = [&](const char* a_key, float& a_v) { a_v = static_cast<float>(ini.GetDoubleValue("Fight", a_key, a_v)); };
+			f.enabled = ini.GetBoolValue("Fight", "bEnabled", f.enabled);
+			f.races = SplitList(ini.GetValue("Fight", "sRaces", "Frostbite"));
+			f.rushRaces = SplitList(ini.GetValue("Fight", "sRushRaces", "Giant"));
+			ff("fRushSpeed", f.rushSpeed);
+			ff("fRushWeave", f.rushWeave);
+			ff("fRushEvery", f.rushEvery);
+			ff("fRushMax", f.rushMax);
+			ff("fDropRange", f.dropRange);
+			ff("fKnockOff", f.knockOff);
+			ff("fAggression", f.aggression);
+			ff("fRunSpeed", f.runSpeed);
+			f.runSpeed = std::clamp(f.runSpeed, 0.5f, 2.5f);
+			ff("fAlert", f.alert);
+			f.log = ini.GetBoolValue("Fight", "bLog", f.log);
+		}
+
 		g_data = std::move(d);
 		logger::info("Config: spiders {} (max {}, radius {:.0f}, omni {}), {} exclusion pattern(s)", g_data.spider.enabled ? "on" : "off", g_data.spider.maxSpiders,
 			g_data.spider.radius, g_data.spider.omni, g_data.spider.excludeRaces.size());

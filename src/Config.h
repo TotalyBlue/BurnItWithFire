@@ -102,8 +102,27 @@ namespace Config
 		bool  log = true;
 	};
 
+	// Fighting.
+	struct Fight
+	{
+		bool                     enabled = true;
+		std::vector<std::string> races;       // which spiders this is about
+		std::vector<std::string> rushRaces;   // these rush over walls and ceilings
+		float                    rushSpeed = 420.0f;
+		float                    rushWeave = 35.0f;   // degrees left and right of its line
+		float                    rushEvery = 7.0f;    // seconds on the ground between rushes
+		float                    rushMax = 14.0f;     // longest time on the walls per rush
+		float                    dropRange = 240.0f;  // lets go this close to its target (sideways)
+		float                    knockOff = 12.0f;    // a hit for this percent of its health knocks it off
+		float                    aggression = 1.0f;   // 0 = the game's own combat style, 1 = all out
+		float                    runSpeed = 1.25f;    // run speed of the smaller spiders
+		float                    alert = 1200.0f;     // spiders this close join each other's fights
+		bool                     log = true;
+	};
+
 	struct Data
 	{
+		Fight  fight;
 		Spider spider;
 		Climb  climb;
 		Lurk   lurk;

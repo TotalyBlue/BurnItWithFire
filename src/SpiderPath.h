@@ -11,7 +11,8 @@ namespace SpiderPath
 	struct Node
 	{
 		V3    p{}, n{ 0, 0, 1 };
-		float g = 0;       // distance crawled
+		float g = 0;       // cost so far (the distance, unless the query has a cost)
+		float len = 0;     // distance crawled
 		float f = 0;
 		int   parent = -1;
 	};
@@ -25,6 +26,7 @@ namespace SpiderPath
 		float floorLength = 0.0f;  // how far it may walk on the floor first (0 = never touch the floor)
 		float good = -1e9f;        // stop looking once something scores below this
 		std::function<bool(const V3&)>                                          allow;   // optional: places it may pass through
+		std::function<float(const V3&)>                                         cost;    // optional: how dear a place is, 1 = normal
 		std::function<float(const Node&)>                                       toward;  // estimate of what is left, guides the search
 		std::function<float(const Node&)>                                       score;   // lower is better, 1e9 = not a place to stop
 		std::function<bool(const Raycast::Caster&, const Node&, V3& a_landing)> valid;   // costs rays; asked only for a new best
@@ -44,7 +46,7 @@ namespace SpiderPath
 
 	private:
 		bool Step(const Raycast::Caster& r, const Node& a_from, const V3& a_dir, Node& a_to);
-		static std::uint64_t Key(const V3& p, const V3& n);
+		std::uint64_t Key(const V3& p, const V3& n) const;
 
 		Query                         q;
 		std::vector<Node>             nodes;

@@ -5,8 +5,10 @@
 #include "Config.h"
 #include "Host.h"
 #include "SpiderClimb.h"
+#include "SpiderFight.h"
 #include "SpiderLegs.h"
 #include "SpiderLurk.h"
+#include "SpiderTemper.h"
 
 namespace
 {
@@ -15,6 +17,7 @@ namespace
 	void OnFrame(float a_dt)
 	{
 		SpiderLurk::OnFrame(a_dt);
+		SpiderFight::OnFrame(a_dt);
 		SpiderClimb::OnFrame(a_dt);
 		SpiderLegs::OnFrame(a_dt);
 	}
@@ -54,14 +57,17 @@ namespace
 				}
 			}
 			ApplyMovement();
+			SpiderTemper::Apply();
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
 		case SKSE::MessagingInterface::kNewGame:
 			Config::Load();
 			SpiderLurk::Reset();
+			SpiderFight::Reset();
 			SpiderClimb::Reset();
 			SpiderLegs::Reset();
 			ApplyMovement();
+			SpiderTemper::Apply();
 			break;
 		case SKSE::MessagingInterface::kSaveGame:
 			SpiderClimb::OnSave();

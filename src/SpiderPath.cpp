@@ -35,9 +35,10 @@ namespace SpiderPath
 		seen.insert(Key(s.p, s.n));
 	}
 
-	std::uint64_t Search::Key(const V3& p, const V3& n)
+	std::uint64_t Search::Key(const V3& p, const V3& n) const
 	{
-		const auto  c = [](float v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / 32.0f)) & 0x7FFFF); };
+		const float cell = 32.0f * (std::max)(1.0f, q.scale);  // steps grow with the spider, so must these
+		const auto  c = [cell](float v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / cell)) & 0x7FFFF); };
 		const float ax = std::fabs(n.x), ay = std::fabs(n.y), az = std::fabs(n.z);
 		const std::uint64_t side = az >= ax && az >= ay ? (n.z > 0 ? 0 : 1) : ax >= ay ? (n.x > 0 ? 2 : 3) : (n.y > 0 ? 4 : 5);
 		return c(p.x) | (c(p.y) << 19) | (c(p.z) << 38) | (side << 57);
@@ -120,9 +121,11 @@ namespace SpiderPath
 					continue;
 				}
 				next.parent = at;
-				next.g = here.g + (next.p - here.p).Length();
+				const float gone = (next.p - here.p).Length();
+				next.len = here.len + gone;
+				next.g = here.g + gone * (q.cost ? q.cost(next.p) : 1.0f);
 				const bool floor = next.n.z > 0.6f;
-				if (next.g > q.maxLength || (floor && next.g > q.floorLength) || (floor && here.n.z <= 0.6f) || (q.allow && !q.allow(next.p))) {
+				if (next.len > q.maxLength || (floor && next.len > q.floorLength) || (floor && here.n.z <= 0.6f) || (q.allow && !q.allow(next.p))) {
 					continue;
 				}
 				if (!seen.insert(Key(next.p, next.n)).second) {

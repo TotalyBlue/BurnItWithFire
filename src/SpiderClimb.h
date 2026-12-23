@@ -34,6 +34,7 @@ namespace SpiderClimb
 	bool  PerchPath(RE::Actor* a_actor, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed);
 	// A hanging spider crawls on along a path, at a_speed, and hangs at its end (or wherever it gets stopped).
 	void  Creep(RE::FormID a_id, std::vector<RE::NiPoint3> a_path, const RE::NiPoint3& a_landing, float a_speed);
+	void  Weave(RE::FormID a_id, float a_deg);  // swing this far left and right of the path it is on, until it ends
 	bool  Creeping(RE::FormID a_id);
 	void  LookAt(RE::FormID a_id, const RE::NiPoint3& a_at);  // a hanging spider turns to face this while it waits
 	void  Drop(RE::FormID a_id);  // let go of the wall or ceiling and fall (no fall damage)

@@ -14,11 +14,13 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
   shuffle about while they wait. In a long fight they close in and drop one after another.
 - Hurt on the floor, a spider may run up the nearest wall, rest, and come back overhead. Hit while hanging, it may scuttle
   off instead of dropping.
+- In a fight, giant spiders run up the walls and over the ceiling at their target, weaving, and drop next to it. A hard hit
+  knocks them off. Smaller ones run faster, circle and back off less, and join each other's fights.
 - Leaves alone: giant spiders, pets, summons, and spiders in the game's own scripted ambushes.
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.
 
-Planned: packs with a shared target and staggered drops, attack turns and roles, retreat and lurk again, MCM.
+Planned: attack turns and roles, MCM.
 
 Settings: `SKSE/Plugins/SpiderPack.ini`.
 
@@ -31,6 +33,7 @@ Push to GitHub. Actions builds it and attaches `SpiderPack.zip` to the run (also
 `tests/sim.cpp` runs the real climbing and lurking code in simulated rooms and caves, without the game:
 
     g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp -o sim && ./sim
+    g++ -std=c++23 -O2 -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp -o fight && ./fight
 
 ## License
 
