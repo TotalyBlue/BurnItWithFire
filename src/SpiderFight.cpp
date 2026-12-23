@@ -490,6 +490,12 @@ namespace SpiderFight
 		g_r.push_back(std::move(s));
 	}
 
+	void Hush(RE::FormID a_id, float a_seconds)
+	{
+		auto& at = g_pounce[a_id];
+		at = (std::max)(at, g_time + a_seconds);
+	}
+
 	void Reset()
 	{
 		g_r.clear();

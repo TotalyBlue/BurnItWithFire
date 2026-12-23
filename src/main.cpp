@@ -8,8 +8,10 @@
 #include "SpiderAmbush.h"
 #include "SpiderClimb.h"
 #include "SpiderFight.h"
+#include "SpiderFlank.h"
 #include "SpiderLegs.h"
 #include "SpiderLurk.h"
+#include "SpiderSilk.h"
 #include "SpiderTemper.h"
 
 namespace
@@ -24,6 +26,8 @@ namespace
 		SpiderLurk::OnFrame(a_dt);
 		Guard::Enter("fighting");
 		SpiderFight::OnFrame(a_dt);
+		Guard::Enter("flanking");
+		SpiderFlank::OnFrame(a_dt);
 		Guard::Enter("climbing");
 		SpiderClimb::OnFrame(a_dt);
 		Guard::Enter("legs");
@@ -77,6 +81,8 @@ namespace
 			SpiderAmbush::Reset();
 			SpiderLurk::Reset();
 			SpiderFight::Reset();
+			SpiderFlank::Reset();
+			SpiderSilk::Reset();
 			SpiderClimb::Reset();
 			SpiderLegs::Reset();
 			ApplyMovement();

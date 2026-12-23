@@ -5,6 +5,7 @@
 #include "Host.h"
 #include "Raycast.h"
 #include "SpiderLegs.h"
+#include "SpiderSilk.h"
 
 namespace SpiderClimb
 {
@@ -51,6 +52,10 @@ namespace SpiderClimb
 			bool               leaping = false;
 			V3                 leapFrom{}, leapTo{}, leapN{};
 			float              leapT = 0.0f, leapTime = 0.5f, hop = 0.0f;
+			bool               paused = false;
+			bool               silk = false;     // letting itself down on a thread
+			V3                 silkTop{}, silkPos{}, silkFwd{}, silkFace{};  // where the thread holds, where the actor is, headings
+			float              silkT = 0.0f, silkZ = 0.0f, silkV = 0.0f, silkFloor = 0.0f, silkSpeed = 140.0f, silkOff = 0.0f;
 			bool               pounce = false, bit = false;  // off the floor / its bite has been started
 			V3              look{};
 			bool            haveLook = false;
@@ -269,6 +274,9 @@ namespace SpiderClimb
 
 		void End(Crawler& c, RE::Actor* a, const char* a_reason)
 		{
+			if (c.silk) {
+				SpiderSilk::Hide(c.id);
+			}
 			if (a && c.perch && c.n.z < 0.75f && !a->IsDead() && !a->Is3DLoaded()) {
 				a->SetPosition(c.landing, true);  // unloaded while hanging: leave it on the floor
 			}
@@ -297,7 +305,7 @@ namespace SpiderClimb
 
 		void Drive(RE::Actor* a, Crawler& c)
 		{
-			const V3 pos = c.Av + c.n * c.offset;
+			const V3 pos = c.silk ? c.silkPos : c.Av + c.n * c.offset;
 			if (!std::isfinite(pos.x + pos.y + pos.z)) {
 				logger::error("CLIMB {:08X} '{}' bad position, skipped", c.id, c.name);
 				return;  // never hand this to the physics engine
@@ -470,7 +478,7 @@ namespace SpiderClimb
 			const auto& cfg = Config::Get().climb;
 			const float sc = c.scale, total = c.pathLen.back(), left = total - c.along;
 			const bool  fast = c.pathSpeed > 250.0f;
-			const float want = (std::max)(c.pathSpeed * Smooth(left, -20.0f, 90.0f * sc), 60.0f);
+			const float want = c.paused ? 0.0f : (std::max)(c.pathSpeed * Smooth(left, -20.0f, 90.0f * sc), 60.0f);
 			c.speed = want > c.speed ? (std::min)(want, c.speed + cfg.accel * (fast ? 2.0f : 1.0f) * dt) : (std::max)(want, c.speed - 3.0f * cfg.accel * dt);
 			c.along = (std::min)(c.along + c.speed * dt, total);
 
@@ -539,6 +547,57 @@ namespace SpiderClimb
 				c.hung = c.hung || c.perch;
 				c.lateral = 0.0f;
 			}
+		}
+
+		// Down a thread: turns round on the ceiling, tips over head first, sinks, and rights itself at the floor. That is
+		// one half turn about one axis, so nothing ever flips.
+		bool SilkOn(Crawler& c, RE::Actor* a, float dt)
+		{
+			const float sc = c.scale, belly = 28.0f * sc;
+			c.silkT += dt;
+			c.speed = 0.0f;
+			if (c.silkV <= 0.0f && c.silkZ <= 0.0f) {
+				const float ang = std::atan2(c.n.Dot(c.fwd.Cross(c.silkFace)), c.fwd.Dot(c.silkFace)), lim = 170.0f * kDeg * dt;
+				if (std::fabs(ang) > 0.05f && c.silkT < 1.6f) {
+					c.fwd = OnPlane(AxisAngle(c.n, Clamp(ang, -lim, lim)) * c.fwd, c.n, c.fwd);
+					c.silkPos = c.Av + c.n * c.offset;
+					Drive(a, c);
+					return true;
+				}
+				c.n = c.nT = { 0, 0, -1 };
+				c.silkFwd = OnPlane(c.fwd, c.n, c.silkFace);
+				c.silkTop = c.Av;
+				c.silkOff = c.offset;
+				c.silkT = 0.0f;
+			}
+			const float whole = c.silkTop.z - belly - (c.silkFloor + belly), left = whole - c.silkZ;
+			// Slow at both ends, never faster than its speed.
+			const float want = (std::max)(c.silkSpeed * (0.35f + 0.65f * Smooth(left, 0.0f, 160.0f)), 30.0f);
+			c.silkV = want > c.silkV ? (std::min)(want, c.silkV + 110.0f * dt) : want;
+			c.silkZ = (std::min)(c.silkZ + c.silkV * dt, whole);
+
+			const float tip = 0.5f * Smooth(c.silkT, 0.0f, 1.1f) + 0.5f * Smooth(-left, -120.0f * sc, 0.0f);
+			const V3    axis = Norm(c.silkFwd.Cross({ 0, 0, -1 }), { 1, 0, 0 });
+			const M3    R = AxisAngle(axis, kPi * tip);
+			c.n = c.nT = Norm(R * V3{ 0, 0, -1 }, { 0, 0, 1 });
+			c.fwd = OnPlane(R * c.silkFwd, c.n, c.fwd);
+			const float swing = 6.0f * std::sin(c.silkT * 1.7f) * Smooth(c.silkZ, 0.0f, 120.0f) * Smooth(left, 0.0f, 120.0f);
+			const V3    hub = c.silkTop - V3{ 0, 0, belly + c.silkZ } + axis * swing;
+			c.A = c.Av = hub - c.n * belly;
+			const V3 end = hub - V3{ 0, 0, belly };
+			c.silkPos = c.silkTop - V3{ 0, 0, c.silkOff } + (end - (c.silkTop - V3{ 0, 0, c.silkOff })) * Smooth(c.silkT, 0.0f, 0.6f);
+			c.speed = c.silkV;
+			if (left <= 0.0f) {
+				c.n = c.nT = { 0, 0, 1 };
+				c.A = c.Av = c.silkPos = V3{ hub.x, hub.y, c.silkFloor };
+				c.fwd = OnPlane(c.fwd, c.n, c.silkFace * -1.0f);
+				Drive(a, c);
+				End(c, a, "done");
+				return false;
+			}
+			SpiderSilk::Show(a, c.silkTop, hub - c.fwd * (34.0f * sc));
+			Drive(a, c);
+			return true;
 		}
 
 		// Through the air from the wall to the ground, turning belly down on the way.
@@ -630,6 +689,9 @@ namespace SpiderClimb
 
 			if (c.leaping) {
 				return LeapOn(c, a, dt);
+			}
+			if (c.silk) {
+				return SilkOn(c, a, dt);
 			}
 			if (!c.path.empty() && !c.descending) {
 				Follow(c, r, dt);
@@ -1011,6 +1073,7 @@ namespace SpiderClimb
 				c.pathLen.push_back(c.pathLen.back() + (c.path[i].p - c.path[i - 1].p).Length());
 			}
 			c.along = c.lateral = c.weave = 0.0f;
+			c.paused = false;
 			c.goal = c.path.back().p;
 			c.landing = a_landing;
 			c.pathSpeed = a_speed;
@@ -1079,9 +1142,48 @@ namespace SpiderClimb
 		return c && !c->path.empty() ? c->along : 0.0f;
 	}
 
-	void Leap(RE::FormID a_id, const RE::NiPoint3& a_to)
+	void Pause(RE::FormID a_id, bool a_on)
 	{
 		if (auto* c = FindC(a_id)) {
+			c->paused = a_on;
+		}
+	}
+
+	bool OnSilk(RE::FormID a_id)
+	{
+		const Crawler* c = FindC(a_id);
+		return c && c->silk;
+	}
+
+	bool Silk(RE::FormID a_id, const RE::NiPoint3& a_toward, float a_speed)
+	{
+		auto*           c = FindC(a_id);
+		auto            ptr = c ? c->handle.get() : RE::NiPointer<RE::Actor>{};
+		Raycast::Caster r;
+		Raycast::Hit    h;
+		if (!c || c->leaping || c->silk || c->n.z > -0.5f || !ptr.get() || !r.Init(ptr.get())) {
+			return false;
+		}
+		const V3 hub = c->Av - V3{ 0, 0, 40.0f * c->scale };
+		if (!r.CastSolid(hub, hub - V3{ 0, 0, 2000.0f }, h) || Raycast::IsActorRef(h.ref) || h.normal.z < 0.5f || c->Av.z - h.point.z < 130.0f * c->scale) {
+			return false;
+		}
+		c->path.clear();
+		c->pathLen.clear();
+		c->creep = false;
+		c->silk = c->hung = true;
+		c->silkFloor = h.point.z;
+		c->silkFace = Norm(V3{ c->Av.x - a_toward.x, c->Av.y - a_toward.y, 0.0f }, c->fwd);
+		c->silkSpeed = a_speed;
+		c->silkT = c->silkZ = c->silkV = 0.0f;
+		c->silkPos = c->Av + c->n * c->offset;
+		return true;
+	}
+
+	void Leap(RE::FormID a_id, const RE::NiPoint3& a_to, bool a_bite)
+	{
+		if (auto* c = FindC(a_id)) {
+			c->bit = !a_bite;
 			c->path.clear();
 			c->pathLen.clear();
 			c->creep = false;
@@ -1209,6 +1311,7 @@ namespace SpiderClimb
 		a_out.fwd = c->fwd;
 		a_out.anchor = c->Av;
 		a_out.offset = c->offset;
+		a_out.air = c->silk && c->silkZ > 25.0f * c->scale;
 		return true;
 	}
 

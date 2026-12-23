@@ -126,6 +126,15 @@ namespace Config
 
 	struct Data
 	{
+		struct Flank
+		{
+			bool  enabled = true;
+			int   minSpiders = 3;
+			float every = 10.0f;
+			float speed = 300.0f;
+			float silkSpeed = 140.0f;
+			bool  log = true;
+		} flank;
 		struct Ambush
 		{
 			bool  enabled = true;

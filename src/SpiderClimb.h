@@ -10,6 +10,7 @@ namespace SpiderClimb
 		RE::NiPoint3 fwd{ 0, 1, 0 };
 		RE::NiPoint3 anchor{};
 		float        offset = 0;
+		bool         air = false;  // hanging on a thread: nothing to put its feet on
 	};
 
 	void OnFrame(float a_delta);
@@ -45,7 +46,11 @@ namespace SpiderClimb
 	bool  PathEnd(RE::FormID a_id, Way& a_end, float& a_left);  // where its present path ends, and how far that is
 	bool  Extend(RE::FormID a_id, const std::vector<Way>& a_path, const RE::NiPoint3& a_landing);  // carry on from there
 	float Crawled(RE::FormID a_id);                             // how far along its present path
-	void  Leap(RE::FormID a_id, const RE::NiPoint3& a_to);     // jump off the wall and land there, on its feet
+	void  Leap(RE::FormID a_id, const RE::NiPoint3& a_to, bool a_bite = true);  // jump off the wall and land there, on its feet
+	void  Pause(RE::FormID a_id, bool a_on);                    // stop on its path, or go on
+	// From the ceiling: turn away from a_toward, let itself down to the floor on a thread, land facing it.
+	bool  Silk(RE::FormID a_id, const RE::NiPoint3& a_toward, float a_speed);
+	bool  OnSilk(RE::FormID a_id);
 	bool  Leaping(RE::FormID a_id);
 	// From the floor: play the game's leaping bite and fly to a_to while it does.
 	bool  Pounce(RE::Actor* a_actor, const RE::NiPoint3& a_to, float a_hop);

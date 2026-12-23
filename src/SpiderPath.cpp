@@ -131,6 +131,12 @@ namespace SpiderPath
 				if (!seen.insert(Key(next.p, next.n)).second) {
 					continue;
 				}
+				if (q.pass) {
+					++rays;
+					if (!q.pass(a_ray, next)) {
+						continue;
+					}
+				}
 				next.f = next.g + q.toward(next);
 				nodes.push_back(next);
 				open.emplace_back(-next.f, static_cast<int>(nodes.size()) - 1);

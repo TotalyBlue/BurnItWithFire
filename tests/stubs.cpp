@@ -7,3 +7,11 @@ namespace SpiderAttack
 	bool Lunging(RE::Actor*) { return false; }
 	bool Attacking(RE::Actor*) { return false; }
 }
+#include "../src/SpiderSilk.h"
+int g_threads = 0; RE::NiPoint3 g_top, g_bottom;
+namespace SpiderSilk
+{
+	void Show(RE::Actor*, const RE::NiPoint3& a, const RE::NiPoint3& b) { g_threads = 1; g_top = a; g_bottom = b; }
+	void Hide(RE::FormID) { g_threads = 0; }
+	void Reset() {}
+}

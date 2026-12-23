@@ -27,6 +27,7 @@ namespace SpiderPath
 		float floorLength = 0.0f;  // how far it may walk on the floor first (0 = never touch the floor)
 		float good = -1e9f;        // stop looking once something scores below this
 		std::function<bool(const V3&)>                                          allow;   // optional: places it may pass through
+		std::function<bool(const Raycast::Caster&, const Node&)>                pass;    // optional: the same with one ray
 		std::function<float(const V3&)>                                         cost;    // optional: how dear a place is, 1 = normal
 		std::function<float(const Node&)>                                       toward;  // estimate of what is left, guides the search
 		std::function<float(const Node&)>                                       score;   // lower is better, 1e9 = not a place to stop

@@ -533,6 +533,20 @@ namespace SpiderLegs
 					s.offZ = 0.0f;
 				}
 
+				if (crawl && cp.air) {
+					// On a thread: legs half drawn in, stirring a little.
+					for (int i = 0; i < rig.count; ++i) {
+						auto&       L = s.leg[i];
+						const V3    h = HomeWorld(s, i, anchor, rightL, fwdL);
+						const V3    in = (anchor - h) * 0.22f + bodyUp * ((6.0f + 5.0f * std::sin(now * 1.9f + 1.7f * static_cast<float>(i))) * sc);
+						const float k = 1.0f - std::exp(-dt / 0.12f);
+						L.swing = false;
+						L.plant = (L.plant - h).Length() > 90.0f * sc ? h + in : L.plant + s.vel * dt + (h + in - L.plant - s.vel * dt) * k;
+						L.nrm = bodyUp;
+						L.cool = 0.05f * static_cast<float>(i % 4);
+					}
+				}
+
 				int swinging = 0;
 				for (int i = 0; i < rig.count; ++i) {
 					auto& L = s.leg[i];
@@ -574,7 +588,7 @@ namespace SpiderLegs
 				const bool fast = speed > 250.0f;
 				const int  maxSwing = (std::max)(1, rig.count / 2) + (fast ? 1 : 0);
 				int       started = 0;
-				for (int k = 0; k < nWant && started < c.maxPerFrame; ++k) {
+				for (int k = 0; k < nWant && started < c.maxPerFrame && !(crawl && cp.air); ++k) {
 					const int i = want[k].i;
 					const bool force = want[k].u > 1.25f;
 					if (force) {

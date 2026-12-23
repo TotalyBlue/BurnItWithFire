@@ -19,6 +19,9 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
 - On the ground every spider now and then crouches and leaps at its target with the game's leaping bite.
 - Spiders asleep in ceiling holes crawl out, down a wall, and leap from there, instead of falling out. Where there is no
   rock to climb they still fall. The ones in Helgen keep are left alone.
+- When the spiders outnumber you (three or more, and more than you and your followers), one at a time goes round behind you
+  over the walls or ceiling. It climbs in front of you and waits if you look away. From a ceiling it only comes down
+  slowly, on a thread, which a good hit cuts.
 - Lurking leaves alone: giant spiders, pets, summons, and spiders in the game's own scripted ambushes.
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.
@@ -33,10 +36,12 @@ Push to GitHub. Actions builds it and attaches `SpiderPack.zip` to the run (also
 
 ## Tests
 
+`tests/flank.cpp` (same command) checks the flanking, `tools/make_silk.cpp` makes the thread's model and texture.
+
 `tests/sim.cpp` runs the real climbing and lurking code in simulated rooms and caves, without the game:
 
-    g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp tests/stubs.cpp -o sim && ./sim
-    g++ -std=c++23 -O2 -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp tests/stubs.cpp -o fight && ./fight
+    g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp tests/stubs.cpp -o sim && ./sim
+    g++ -std=c++23 -O2 -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp tests/stubs.cpp -o fight && ./fight
 
 ## License
 

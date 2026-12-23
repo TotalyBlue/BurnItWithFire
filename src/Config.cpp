@@ -161,6 +161,15 @@ namespace Config
 			f.runSpeed = std::clamp(f.runSpeed, 0.5f, 2.5f);
 			ff("fAlert", f.alert);
 			f.log = ini.GetBoolValue("Fight", "bLog", f.log);
+			auto& fl = d.flank;
+			auto  fk = [&](const char* a_key, float& a_v) { a_v = static_cast<float>(ini.GetDoubleValue("Flank", a_key, a_v)); };
+			fl.enabled = ini.GetBoolValue("Flank", "bEnabled", fl.enabled);
+			fl.minSpiders = (std::max)(2, static_cast<int>(ini.GetLongValue("Flank", "iMinSpiders", fl.minSpiders)));
+			fk("fEvery", fl.every);
+			fk("fSpeed", fl.speed);
+			fk("fSilkSpeed", fl.silkSpeed);
+			fl.silkSpeed = std::clamp(fl.silkSpeed, 40.0f, 600.0f);
+			fl.log = ini.GetBoolValue("Flank", "bLog", fl.log);
 			auto& am = d.ambush;
 			am.enabled = ini.GetBoolValue("Ambush", "bEnabled", am.enabled);
 			am.speed = static_cast<float>(ini.GetDoubleValue("Ambush", "fSpeed", am.speed));
