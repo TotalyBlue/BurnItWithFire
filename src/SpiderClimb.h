@@ -11,6 +11,7 @@ namespace SpiderClimb
 		RE::NiPoint3 anchor{};
 		float        offset = 0;
 		bool         air = false;  // hanging on a thread: nothing to put its feet on
+		bool         busy = false; // climbing it
 	};
 
 	void OnFrame(float a_delta);
@@ -48,8 +49,9 @@ namespace SpiderClimb
 	float Crawled(RE::FormID a_id);                             // how far along its present path
 	void  Leap(RE::FormID a_id, const RE::NiPoint3& a_to, bool a_bite = true);  // jump off the wall and land there, on its feet
 	void  Pause(RE::FormID a_id, bool a_on);                    // stop on its path, or go on
-	// From the ceiling: turn away from a_toward, let itself down to the floor on a thread, land facing it.
-	bool  Silk(RE::FormID a_id, const RE::NiPoint3& a_toward, float a_speed);
+	// From the ceiling: let itself down a_depth on a thread, hang there for a while, climb back up.
+	bool  Dangle(RE::FormID a_id, float a_depth, float a_seconds);
+	void  Reel(RE::FormID a_id);    // back up now, and quickly
 	bool  OnSilk(RE::FormID a_id);
 	bool  Leaping(RE::FormID a_id);
 	// From the floor: play the game's leaping bite and fly to a_to while it does.

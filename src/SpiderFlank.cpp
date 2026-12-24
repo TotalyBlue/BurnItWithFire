@@ -27,7 +27,7 @@ namespace SpiderFlank
 			kGo,     // on its way round
 			kBack,   // looking for a way down from where it is
 			kDown,   // on its way to that place
-			kSilk,   // on the thread, or stepping off the wall
+			kStep,   // stepping off the wall
 		};
 
 		struct Flanker
@@ -148,7 +148,6 @@ namespace SpiderFlank
 			const float       sc = ScaleOf(a);
 			const View        v = Level(a_view);
 			const V3          me = a_player->GetPosition(), pos = a->GetPosition();
-			const V3          behind = me - v.fwd * 330.0f;
 			std::vector<V3>   walls;
 			SpiderPath::Query q;
 			q.start = pos;
@@ -165,11 +164,21 @@ namespace SpiderFlank
 					walls.push_back(w.point);
 				}
 			}
+			// Walls behind the player, in plain sight of them: where it can come down.
+			std::vector<V3> exits;
+			for (int k = -4; k <= 4; ++k) {
+				const float  ang = kPi + static_cast<float>(k) * kPi / 10.0f;
+				const V3     dir = v.fwd * std::cos(ang) + v.right * std::sin(ang), eye{ v.eye.x, v.eye.y, me.z + 110.0f };
+				Raycast::Hit w;
+				if (r.CastSolid(eye, eye + dir * 1300.0f, w) && SpiderClimb::Crawlable(w) && std::fabs(w.normal.z) < 0.5f && -(w.point - me).Dot(v.fwd) > 150.0f && Side(w.point, me) > 170.0f) {
+					exits.push_back(w.point);
+				}
+			}
 			q.scale = sc;
-			q.floorLength = walls.empty() ? 0.0f : 900.0f;
-			q.maxLength = 3400.0f;
+			q.floorLength = walls.empty() || exits.empty() ? 0.0f : 900.0f;
+			q.maxLength = 4200.0f;
 			q.maxNodes = 2600;
-			q.good = 110.0f;
+			q.good = 1e6f;  // the first one it gets to
 			// Not within reach of the player's sword on the way, or not nearer than it is already.
 			const float room = (std::min)(170.0f, 0.9f * Side(q.start, me));
 			q.allow = [=](const V3& p) { return Side(p, me) > room || p.z - me.z > 230.0f; };
@@ -181,33 +190,44 @@ namespace SpiderFlank
 				}
 				return Clear(ray, v.eye, at);
 			};
+			const auto home = [=](const V3& p) {
+				float t = 1e6f;
+				for (const auto& e : exits) {
+					t = (std::min)(t, 3.0f * (p - e).Length() + 1.5f * Side(e, me));
+				}
+				return t;
+			};
+			// Leans hard towards the goal: any good way will do, and the shortest takes too long to prove.
+			std::vector<std::pair<V3, float>> climbs;
+			for (const auto& w : walls) {
+				climbs.emplace_back(w, home(w + V3{ 0, 0, 200.0f }));
+			}
 			q.toward = [=](const SpiderPath::Node& n) {
-				float t = 0.9f * (std::max)(0.0f, Side(n.p, behind) - 120.0f);
-				if (n.n.z > 0.6f) {
-					float d = 1e9f;
-					for (const auto& w : walls) {
-						d = (std::min)(d, Side(w, n.p));
-					}
-					t += 1.2f * (std::min)(d, 2000.0f) + 150.0f;
+				if (n.n.z <= 0.6f) {
+					return home(n.p);
+				}
+				float t = 1e7f;
+				for (const auto& [w, rest] : climbs) {
+					t = (std::min)(t, 3.0f * Side(w, n.p) + rest + 600.0f);
 				}
 				return t;
 			};
 			q.score = [=](const SpiderPath::Node& n) {
 				const V3    d = n.p - me;
 				const float back = -d.Dot(v.fwd), up = d.z;
-				const bool  roof = n.n.z < -0.6f;
-				if (back < 170.0f || back > 750.0f || n.n.z > 0.35f || (!roof && (std::fabs(n.n.z) > 0.35f || up < 60.0f || up > 170.0f)) || (roof && (up < 200.0f || up > 1100.0f))) {
+				// Over the ceiling is fine, but it has to end low on a wall, where it can step off.
+				if (back < 150.0f || back > 1100.0f || std::fabs(n.n.z) > 0.4f || up < 50.0f || up > 175.0f || Side(n.p, me) > 1000.0f) {
 					return 1e9f;
 				}
-				return Side(n.p, behind) + (roof ? 0.0f : 30.0f);
+				return 0.2f * Side(n.p, me);
 			};
 			q.valid = [=](const Raycast::Caster& ray, const SpiderPath::Node& n, V3& land) {
 				if (!SpiderPath::Roomy(ray, n, sc, land)) {
 					return false;
 				}
 				// The way down has to be in the open too, not behind a rock.
-				const V3 low{ n.p.x, n.p.y, land.z + 50.0f };
-				return Clear(ray, v.eye, low) && Clear(ray, v.eye, low + (n.p - low) * 0.35f) && Clear(ray, v.eye, low + (n.p - low) * 0.7f);
+				const V3 off = n.p + n.n * 45.0f;
+				return Clear(ray, v.eye, off) && Clear(ray, v.eye, { off.x, off.y, land.z + 45.0f });
 			};
 			return q;
 		}
@@ -219,13 +239,13 @@ namespace SpiderFlank
 			q.start = p.anchor;
 			q.n = p.normal;
 			q.scale = sc;
-			q.maxLength = 1800.0f;
-			q.maxNodes = 500;
+			q.maxLength = 3000.0f;
+			q.maxNodes = 1200;
 			q.good = 1e8f;
 			q.toward = [=](const SpiderPath::Node& n) { return 0.5f * (std::max)(0.0f, n.p.z - a_floor - 110.0f); };
 			q.score = [=](const SpiderPath::Node& n) {
 				const float up = n.p.z - a_floor;
-				return n.n.z < -0.6f || (std::fabs(n.n.z) < 0.4f && up < 180.0f) ? n.len : 1e9f;
+				return std::fabs(n.n.z) < 0.4f && up < 180.0f ? n.len : 1e9f;
 			};
 			q.valid = [=](const Raycast::Caster& ray, const SpiderPath::Node& n, V3& land) { return SpiderPath::Roomy(ray, n, sc, land); };
 			return q;
@@ -251,22 +271,14 @@ namespace SpiderFlank
 			f.stage = Stage::kBack;
 		}
 
-		// At the end of its way: off the wall onto the floor, or down a thread.
+		// At the end of its way: off the wall onto the floor.
 		bool Descend(Flanker& f, RE::Actor* a, const V3& a_player, const Raycast::Caster& r)
 		{
 			SpiderClimb::Pose p;
 			if (!SpiderClimb::Get(f.id, p)) {
 				return false;
 			}
-			f.stage = Stage::kSilk;
-			if (p.normal.z < -0.5f) {
-				const bool ok = SpiderClimb::Silk(f.id, a_player, Config::Get().flank.silkSpeed);
-				if (Log()) {
-					logger::info("FLANK {:08X} '{}' {} ({:.0f} up, {:.0f} from the player)", f.id, a->GetName(), ok ? "lets itself down on a thread" : "has no room for a thread",
-						p.anchor.z - a_player.z, Side(p.anchor, a_player));
-				}
-				return ok;
-			}
+			f.stage = Stage::kStep;
 			const V3     out = Norm(V3{ p.normal.x, p.normal.y, 0.0f }, p.normal), hub = p.anchor + out * (95.0f * ScaleOf(a));
 			Raycast::Hit h;
 			if (!Clear(r, p.anchor + p.normal * 20.0f, hub) || !r.CastSolid(hub, hub - V3{ 0, 0, 500.0f }, h) || Raycast::IsActorRef(h.ref) || h.normal.z < 0.5f) {
@@ -327,6 +339,7 @@ namespace SpiderFlank
 				// Up to where it leaves the picture, as the player looks now.
 				const View level = Level(v);
 				float      along = 0.0f;
+				const bool roof = std::ranges::any_of(path, [](const auto& w) { return w.n.z < -0.6f; });
 				V3         last = a->GetPosition();
 				for (const auto& w : path) {
 					if (!InView(level, w.p + w.n * 30.0f, 1.0f, 2.2f, 1.6f)) {
@@ -343,8 +356,8 @@ namespace SpiderFlank
 				f.stage = Stage::kGo;
 				f.t = 0.0f;
 				if (Log()) {
-					logger::info("FLANK {:08X} '{}' goes round over the {}: {:.0f} to crawl, the first {:.0f} in view ({} rays)", f.id, a->GetName(), search->Best().n.z < -0.6f ? "ceiling" : "wall",
-						search->Best().len, along, search->Rays());
+					logger::info("FLANK {:08X} '{}' goes round over the {}: {:.0f} to crawl, the first {:.0f} in view ({} rays)", f.id, a->GetName(), roof ? "ceiling" : "walls", search->Best().len, along,
+						search->Rays());
 				}
 				return true;
 			}
@@ -358,11 +371,10 @@ namespace SpiderFlank
 			}
 			SpiderClimb::Pose p;
 			SpiderClimb::Get(f.id, p);
-			const bool silk = SpiderClimb::OnSilk(f.id), off = p.normal.z < 0.35f || silk;
-			const float limit = Config::Get().fight.knockOff * (silk ? 0.5f : 1.0f);
-			if (off && limit > 0.0f && lost > limit * 0.01f * f.hpMax) {
+			const float limit = Config::Get().fight.knockOff;
+			if (p.normal.z < 0.35f && limit > 0.0f && lost > limit * 0.01f * f.hpMax) {
 				if (Log()) {
-					logger::info("FLANK {:08X} '{}' {}", f.id, a->GetName(), silk ? "falls: its thread was cut" : "is knocked off by a hard hit");
+					logger::info("FLANK {:08X} '{}' is knocked off by a hard hit", f.id, a->GetName());
 				}
 				SpiderClimb::Drop(f.id);
 				return false;

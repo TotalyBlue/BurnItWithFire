@@ -65,5 +65,25 @@ namespace SpiderTemper
 			s->longRangeData.strafeMult = to(o.longer.strafeMult, (std::min)(o.longer.strafeMult, 0.15f));
 		}
 		logger::info("FIGHT {} spider combat style(s), aggression {:.2f}", g_saved.size(), k);
+
+		// Races that must not leap: the game does not pick its leaping bite for them either.
+		static std::unordered_map<RE::BGSAttackData*, float> chances;
+		for (auto& [d, chance] : chances) {
+			d->data.attackChance = chance;
+		}
+		if (auto* dh = RE::TESDataHandler::GetSingleton(); dh && cfg.enabled) {
+			for (auto* race : dh->GetFormArray<RE::TESRace>()) {
+				if (!race || !race->attackDataMap || !SpiderLegs::RaceMatches(race, cfg.races) || !SpiderLegs::RaceMatches(race, cfg.noLeapRaces)) {
+					continue;
+				}
+				auto&      map = race->attackDataMap->attackDataMap;
+				const auto it = map.find("AttackStartLungeBite");
+				if (it != map.end() && it->second) {
+					chances.try_emplace(it->second.get(), it->second->data.attackChance);
+					it->second->data.attackChance = 0.0f;
+					logger::info("FIGHT {} never leaps", race->GetFormEditorID() ? race->GetFormEditorID() : "?");
+				}
+			}
+		}
 	}
 }

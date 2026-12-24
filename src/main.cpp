@@ -74,6 +74,7 @@ namespace
 			}
 			ApplyMovement();
 			SpiderTemper::Apply();
+			SpiderSilk::Available();  // says in the log if the thread's model is missing
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
 		case SKSE::MessagingInterface::kNewGame:

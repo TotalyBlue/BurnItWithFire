@@ -166,6 +166,9 @@ namespace SpiderLurk
 				if (l.bolts >= cfg.bolts || Roll() * 100.0f >= cfg.boltChance || a_player->IsDead()) {
 					return "hurt";
 				}
+				if (SpiderClimb::OnSilk(l.id)) {
+					return "its thread was cut";
+				}
 				++l.bolts;
 				StartSearch(Want::kBolt, a, l);
 			}
@@ -223,8 +226,27 @@ namespace SpiderLurk
 			if (knows) {
 				SpiderClimb::LookAt(l.id, g_playerPos);
 			}
+			if (SpiderClimb::OnSilk(l.id)) {
+				if (knows || a->IsInCombat()) {
+					SpiderClimb::Reel(l.id);  // seen something: back up to the ceiling
+				}
+				l.moveT = g_time + cfg.idlePause * (0.5f + Roll());
+				return;
+			}
 			if (SpiderClimb::Creeping(l.id) || g_time < l.moveT || g_job) {
 				return;
+			}
+			// Nobody about: now and then let itself down on a thread and hang there.
+			if (!Knows(l) && !a->IsInCombat() && !l.fled && cfg.dangle > 0.0f && l.normal.z < -0.8f && Roll() * 100.0f < cfg.dangle &&
+				std::ranges::count_if(g_l, [](const Lurker& o) { return SpiderClimb::OnSilk(o.id); }) < cfg.dangleMax) {
+				// Never lower than well above a person's head.
+				const float room = l.plan.height - 210.0f, depth = (std::min)(room, 90.0f + 230.0f * Roll());
+				if (depth > 70.0f && SpiderClimb::Dangle(l.id, depth, 8.0f + 16.0f * Roll())) {
+					if (Log()) {
+						logger::info("LURK {:08X} '{}' lets itself down {:.0f} on a thread", l.id, l.name, depth);
+					}
+					return;
+				}
 			}
 			const float stop = Closing(l) ? 0.0f : cfg.stalkStop;
 			const bool  isNear = now < stop + 90.0f;
@@ -279,7 +301,7 @@ namespace SpiderLurk
 					logger::info("LURK {:08X} '{}' hanging {:.0f} above the floor, waiting", l.id, l.name, l.plan.height);
 				}
 			}
-			if (SpiderClimb::Pose at; SpiderClimb::Get(l.id, at)) {
+			if (SpiderClimb::Pose at; !SpiderClimb::OnSilk(l.id) && SpiderClimb::Get(l.id, at)) {
 				l.plan.spot = at.anchor;
 				l.normal = at.normal;
 			}

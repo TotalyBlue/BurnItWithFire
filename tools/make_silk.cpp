@@ -15,11 +15,11 @@ int main(int argc, char** argv)
 	{
 		auto root = std::make_unique<BSFadeNode>();
 		root->name.get() = "SpiderPackSilk";
-		root->flags = 14;
+		root->flags = 524302;
 		hdr.ReplaceBlock(0, std::move(root));
 	}
 	// Two crossed strips from the origin (the spider) up along +Z.
-	constexpr float       kLen = 1024.0f, kHalf = 1.3f;
+	constexpr float       kLen = 1024.0f, kHalf = 1.6f;
 	std::vector<Vector3>  v, n;
 	std::vector<Vector2>  uv;
 	std::vector<Triangle> t;
@@ -43,12 +43,14 @@ int main(int argc, char** argv)
 	}
 	auto* shape = nif.CreateShapeFromData("Silk", &v, &t, &uv, &n);
 	auto  sh = std::make_unique<BSEffectShaderProperty>();
-	sh->shaderFlags1 = 0x80000000;                     // depth test
-	sh->shaderFlags2 = 0x00000010 | 0x40000000;        // both sides, lit by the room
+	shape->flags = 524302;
+	shape->SetVertexColors(true);
+	sh->shaderFlags1 = 0x80000008;  // depth test, vertex alpha (as on the game's webs)
+	sh->shaderFlags2 = 0x40000030;  // both sides, vertex colours, lit by the room
 	sh->sourceTexture.get() = "textures\\SpiderPack\\silk.dds";
 	sh->textureClampMode = 3 | (255u << 8);
 	sh->falloffStartOpacity = sh->falloffStopOpacity = 1.0f;
-	sh->baseColor = Color4(0.85f, 0.87f, 0.9f, 0.85f);
+	sh->baseColor = Color4(1.0f, 1.0f, 1.0f, 0.9f);
 	sh->baseColorScale = 1.0f;
 	hdr.DeleteBlock(*shape->ShaderPropertyRef());
 	shape->ShaderPropertyRef()->index = hdr.AddBlock(std::move(sh));

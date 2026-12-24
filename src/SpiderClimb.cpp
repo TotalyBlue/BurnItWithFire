@@ -53,9 +53,11 @@ namespace SpiderClimb
 			V3                 leapFrom{}, leapTo{}, leapN{};
 			float              leapT = 0.0f, leapTime = 0.5f, hop = 0.0f;
 			bool               paused = false;
-			bool               silk = false;     // letting itself down on a thread
-			V3                 silkTop{}, silkPos{}, silkFwd{}, silkFace{};  // where the thread holds, where the actor is, headings
-			float              silkT = 0.0f, silkZ = 0.0f, silkV = 0.0f, silkFloor = 0.0f, silkSpeed = 140.0f, silkOff = 0.0f;
+			bool               silk = false;     // on a thread under the ceiling
+			V3                 silkTop{}, silkPos{}, silkFwd{};  // where the thread holds, where the actor is, heading on the ceiling
+			float              silkT = 0.0f, silkZ = 0.0f, silkV = 0.0f, silkDepth = 0.0f, silkHold = 0.0f, silkOff = 0.0f, silkTip = 0.0f;
+			int                silkGoing = 1;    // 1 down, 0 hanging, -1 up
+			bool               silkFast = false;
 			bool               pounce = false, bit = false;  // off the floor / its bite has been started
 			V3              look{};
 			bool            haveLook = false;
@@ -549,53 +551,63 @@ namespace SpiderClimb
 			}
 		}
 
-		// Down a thread: turns round on the ceiling, tips over head first, sinks, and rights itself at the floor. That is
-		// one half turn about one axis, so nothing ever flips.
+		// On a thread. Tips over head first and sinks, hangs there turning slowly, then swings round head up and climbs back.
+		// silkTip is how far it is turned about one axis (0 = on the ceiling, 0.5 = head down, -0.5 = head up), so nothing flips.
 		bool SilkOn(Crawler& c, RE::Actor* a, float dt)
 		{
 			const float sc = c.scale, belly = 28.0f * sc;
 			c.silkT += dt;
-			c.speed = 0.0f;
-			if (c.silkV <= 0.0f && c.silkZ <= 0.0f) {
-				const float ang = std::atan2(c.n.Dot(c.fwd.Cross(c.silkFace)), c.fwd.Dot(c.silkFace)), lim = 170.0f * kDeg * dt;
-				if (std::fabs(ang) > 0.05f && c.silkT < 1.6f) {
-					c.fwd = OnPlane(AxisAngle(c.n, Clamp(ang, -lim, lim)) * c.fwd, c.n, c.fwd);
-					c.silkPos = c.Av + c.n * c.offset;
-					Drive(a, c);
-					return true;
+			float tip = 0.5f, rate = 0.42f, want = 0.0f;
+			if (c.silkGoing > 0) {
+				const float left = c.silkDepth - c.silkZ;
+				want = left > 0.5f ? (std::max)(62.0f * Smooth(left, -10.0f, 90.0f), 10.0f) : 0.0f;
+				if (left <= 0.5f) {
+					c.silkGoing = 0;
+					c.silkT = 0.0f;
 				}
-				c.n = c.nT = { 0, 0, -1 };
-				c.silkFwd = OnPlane(c.fwd, c.n, c.silkFace);
-				c.silkTop = c.Av;
-				c.silkOff = c.offset;
-				c.silkT = 0.0f;
+			} else if (c.silkGoing == 0) {
+				if (c.silkT > c.silkHold) {
+					c.silkGoing = -1;
+				}
+			} else {
+				const float top = 45.0f * sc;
+				rate = c.silkFast ? 1.6f : 0.6f;
+				tip = c.silkZ > top ? -0.5f : -0.5f * c.silkZ / top;
+				// Climbs once it is the right way up.
+				want = c.silkTip < 0.05f || c.silkZ < top ? -(c.silkFast ? 230.0f : 85.0f) : 0.0f;
 			}
-			const float whole = c.silkTop.z - belly - (c.silkFloor + belly), left = whole - c.silkZ;
-			// Slow at both ends, never faster than its speed.
-			const float want = (std::max)(c.silkSpeed * (0.35f + 0.65f * Smooth(left, 0.0f, 160.0f)), 30.0f);
-			c.silkV = want > c.silkV ? (std::min)(want, c.silkV + 110.0f * dt) : want;
-			c.silkZ = (std::min)(c.silkZ + c.silkV * dt, whole);
+			c.silkV += Clamp(want - c.silkV, -400.0f * dt, (c.silkGoing > 0 ? 90.0f : 400.0f) * dt);
+			c.silkZ = Clamp(c.silkZ + c.silkV * dt, 0.0f, c.silkDepth);
+			c.silkTip += Clamp(tip - c.silkTip, -rate * dt, rate * dt);
 
-			const float tip = 0.5f * Smooth(c.silkT, 0.0f, 1.1f) + 0.5f * Smooth(-left, -120.0f * sc, 0.0f);
-			const V3    axis = Norm(c.silkFwd.Cross({ 0, 0, -1 }), { 1, 0, 0 });
-			const M3    R = AxisAngle(axis, kPi * tip);
-			c.n = c.nT = Norm(R * V3{ 0, 0, -1 }, { 0, 0, 1 });
-			c.fwd = OnPlane(R * c.silkFwd, c.n, c.fwd);
-			const float swing = 6.0f * std::sin(c.silkT * 1.7f) * Smooth(c.silkZ, 0.0f, 120.0f) * Smooth(left, 0.0f, 120.0f);
-			const V3    hub = c.silkTop - V3{ 0, 0, belly + c.silkZ } + axis * swing;
-			c.A = c.Av = hub - c.n * belly;
-			const V3 end = hub - V3{ 0, 0, belly };
-			c.silkPos = c.silkTop - V3{ 0, 0, c.silkOff } + (end - (c.silkTop - V3{ 0, 0, c.silkOff })) * Smooth(c.silkT, 0.0f, 0.6f);
-			c.speed = c.silkV;
-			if (left <= 0.0f) {
-				c.n = c.nT = { 0, 0, 1 };
-				c.A = c.Av = c.silkPos = V3{ hub.x, hub.y, c.silkFloor };
-				c.fwd = OnPlane(c.fwd, c.n, c.silkFace * -1.0f);
-				Drive(a, c);
-				End(c, a, "done");
-				return false;
+			// Turns slowly this way and that about the thread.
+			if (c.silkZ > 60.0f * sc) {
+				c.silkFwd = Norm(AxisAngle({ 0, 0, 1 }, 0.22f * std::sin(c.t * 0.31f) * dt) * c.silkFwd, c.silkFwd);
 			}
-			SpiderSilk::Show(a, c.silkTop, hub - c.fwd * (34.0f * sc));
+			const V3 axis = Norm(c.silkFwd.Cross({ 0, 0, -1 }), { 1, 0, 0 });
+			const M3 R = AxisAngle(axis, kPi * c.silkTip);
+			c.n = c.nT = Norm(R * V3{ 0, 0, -1 }, { 0, 0, -1 });
+			c.fwd = OnPlane(R * c.silkFwd, c.n, c.fwd);
+			const float deep = Smooth(c.silkZ, 0.0f, 120.0f);
+			const V3    hub = c.silkTop - V3{ 0, 0, belly + c.silkZ } + V3{ std::sin(c.t * 0.9f), std::cos(c.t * 0.73f), 0.0f } * (4.0f * deep);
+			c.A = c.Av = hub - c.n * belly;
+			c.silkPos = c.silkTop - V3{ 0, 0, c.silkOff } + (hub - V3{ 0, 0, belly } - (c.silkTop - V3{ 0, 0, c.silkOff })) * Smooth(c.silkZ, 0.0f, 40.0f);
+			c.speed = std::fabs(c.silkV);
+			if (c.silkGoing < 0 && c.silkZ <= 0.0f && std::fabs(c.silkTip) < 0.01f) {
+				SpiderSilk::Hide(c.id);
+				c.silk = false;
+				c.speed = 0.0f;
+				c.n = c.nT = { 0, 0, -1 };
+				c.A = c.Av = c.goal = c.silkTop;
+				c.fwd = OnPlane(c.silkFwd, c.n, c.fwd);
+				c.arrived = true;
+				Drive(a, c);
+				return true;
+			}
+			if (c.silkZ > 2.0f) {
+				// It holds the thread with whichever end is up.
+				SpiderSilk::Show(a, c.silkTop, hub + V3{ 0, 0, 34.0f * sc * std::fabs(std::sin(kPi * c.silkTip)) });
+			}
 			Drive(a, c);
 			return true;
 		}
@@ -1155,29 +1167,44 @@ namespace SpiderClimb
 		return c && c->silk;
 	}
 
-	bool Silk(RE::FormID a_id, const RE::NiPoint3& a_toward, float a_speed)
+	bool Dangle(RE::FormID a_id, float a_depth, float a_seconds)
 	{
 		auto*           c = FindC(a_id);
 		auto            ptr = c ? c->handle.get() : RE::NiPointer<RE::Actor>{};
 		Raycast::Caster r;
 		Raycast::Hit    h;
-		if (!c || c->leaping || c->silk || c->n.z > -0.5f || !ptr.get() || !r.Init(ptr.get())) {
+		if (!c || c->leaping || c->silk || c->creep || !c->path.empty() || c->n.z > -0.8f || !ptr.get() || !r.Init(ptr.get()) || !SpiderSilk::Available()) {
 			return false;
 		}
-		const V3 hub = c->Av - V3{ 0, 0, 40.0f * c->scale };
-		if (!r.CastSolid(hub, hub - V3{ 0, 0, 2000.0f }, h) || Raycast::IsActorRef(h.ref) || h.normal.z < 0.5f || c->Av.z - h.point.z < 130.0f * c->scale) {
-			return false;
+		// Room all the way down and round it.
+		const float sc = c->scale;
+		const V3    hub = c->Av - V3{ 0, 0, 45.0f * sc };
+		for (int k = 0; k < 5; ++k) {
+			const float ang = static_cast<float>(k) * kPi / 2.0f, out = k < 4 ? 60.0f * sc : 0.0f;
+			const V3    q = hub + V3{ std::sin(ang) * out, std::cos(ang) * out, 0.0f };
+			if (r.CastSolid(q, q - V3{ 0, 0, a_depth + 90.0f * sc }, h)) {
+				return false;
+			}
 		}
-		c->path.clear();
-		c->pathLen.clear();
-		c->creep = false;
 		c->silk = c->hung = true;
-		c->silkFloor = h.point.z;
-		c->silkFace = Norm(V3{ c->Av.x - a_toward.x, c->Av.y - a_toward.y, 0.0f }, c->fwd);
-		c->silkSpeed = a_speed;
-		c->silkT = c->silkZ = c->silkV = 0.0f;
+		c->silkGoing = 1;
+		c->silkFast = false;
+		c->silkTop = c->Av;
+		c->silkOff = c->offset;
+		c->silkDepth = a_depth;
+		c->silkHold = a_seconds;
+		c->silkFwd = Norm(V3{ c->fwd.x, c->fwd.y, 0.0f }, { 0, 1, 0 });
+		c->silkT = c->silkZ = c->silkV = c->silkTip = 0.0f;
 		c->silkPos = c->Av + c->n * c->offset;
 		return true;
+	}
+
+	void Reel(RE::FormID a_id)
+	{
+		if (auto* c = FindC(a_id); c && c->silk) {
+			c->silkGoing = -1;
+			c->silkFast = true;
+		}
 	}
 
 	void Leap(RE::FormID a_id, const RE::NiPoint3& a_to, bool a_bite)
@@ -1312,6 +1339,7 @@ namespace SpiderClimb
 		a_out.anchor = c->Av;
 		a_out.offset = c->offset;
 		a_out.air = c->silk && c->silkZ > 25.0f * c->scale;
+		a_out.busy = c->silk && c->silkGoing < 0;
 		return true;
 	}
 

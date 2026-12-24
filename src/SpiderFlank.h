@@ -1,8 +1,8 @@
 #pragma once
 
 // When the spiders outnumber the player, one of them goes round behind over the walls or the ceiling. It sets off and
-// climbs where the player can see it, and never passes behind anything that would hide it. From a ceiling it comes down
-// slowly on a thread.
+// climbs where the player can see it, and never passes behind anything that would hide it. It comes down a wall and steps
+// off; it never drops from the ceiling.
 namespace SpiderFlank
 {
 	void OnFrame(float a_delta);

@@ -13,6 +13,22 @@ namespace SpiderSilk
 		std::unordered_map<RE::FormID, RE::NiPointer<RE::BSTempEffectParticle>> g_silk;
 	}
 
+	bool Available()
+	{
+		static const bool there = [] {
+			RE::BSResourceNiBinaryStream model("meshes\\SpiderPack\\silk.nif"), texture("textures\\SpiderPack\\silk.dds");
+			const bool ok = model.good() && texture.good();
+			if (ok) {
+				logger::info("SILK thread model found");
+			} else {
+				logger::warn("SILK thread model {} or texture {}: spiders will not hang from threads. The files are in SpiderPack's meshes and textures folders; the mod manager did not pass them on",
+					model.good() ? "found" : "MISSING", texture.good() ? "found" : "MISSING");
+			}
+			return ok;
+		}();
+		return there;
+	}
+
 	void Show(RE::Actor* a_actor, const V3& a_top, const V3& a_bottom)
 	{
 		auto*       cell = a_actor ? a_actor->GetParentCell() : nullptr;
@@ -35,6 +51,7 @@ namespace SpiderSilk
 				return;
 			}
 		}
+		fx->age = 0.0f;  // for as long as it hangs
 		fx->particleEffectTransform.rotate = R;
 		fx->particleEffectTransform.translate = a_bottom;
 		fx->particleEffectTransform.scale = 1.0f;

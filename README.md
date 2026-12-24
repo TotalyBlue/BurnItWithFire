@@ -19,9 +19,10 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
 - On the ground every spider now and then crouches and leaps at its target with the game's leaping bite.
 - Spiders asleep in ceiling holes crawl out, down a wall, and leap from there, instead of falling out. Where there is no
   rock to climb they still fall. The ones in Helgen keep are left alone.
+- Spiders that have not noticed you sometimes hang from the ceiling on a thread. They climb back up when they do.
 - When the spiders outnumber you (three or more, and more than you and your followers), one at a time goes round behind you
-  over the walls or ceiling. It climbs in front of you and waits if you look away. From a ceiling it only comes down
-  slowly, on a thread, which a good hit cuts.
+  over the walls or ceiling. It climbs in front of you and waits if you look away. It comes down a
+  wall behind you and steps off.
 - Lurking leaves alone: giant spiders, pets, summons, and spiders in the game's own scripted ambushes.
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.

@@ -117,6 +117,8 @@ namespace Config
 			luf("fMemory", lu.memory);
 			lu.idle = ini.GetBoolValue("Lurk", "bIdle", lu.idle);
 			luf("fIdlePause", lu.idlePause);
+			luf("fDangle", lu.dangle);
+			lu.dangleMax = static_cast<int>(ini.GetLongValue("Lurk", "iDangleMax", lu.dangleMax));
 			luf("fWallShare", lu.wallShare);
 			lu.flee = ini.GetBoolValue("Lurk", "bFlee", lu.flee);
 			luf("fFleeChance", lu.fleeChance);
@@ -146,6 +148,7 @@ namespace Config
 			auto  ff = [&](const char* a_key, float& a_v) { a_v = static_cast<float>(ini.GetDoubleValue("Fight", a_key, a_v)); };
 			f.enabled = ini.GetBoolValue("Fight", "bEnabled", f.enabled);
 			f.races = SplitList(ini.GetValue("Fight", "sRaces", "Frostbite"));
+			f.noLeapRaces = SplitList(ini.GetValue("Fight", "sNoLeapRaces", "Giant"));
 			f.rushRaces = SplitList(ini.GetValue("Fight", "sRushRaces", "Giant"));
 			ff("fRushSpeed", f.rushSpeed);
 			ff("fRushWeave", f.rushWeave);
@@ -167,8 +170,6 @@ namespace Config
 			fl.minSpiders = (std::max)(2, static_cast<int>(ini.GetLongValue("Flank", "iMinSpiders", fl.minSpiders)));
 			fk("fEvery", fl.every);
 			fk("fSpeed", fl.speed);
-			fk("fSilkSpeed", fl.silkSpeed);
-			fl.silkSpeed = std::clamp(fl.silkSpeed, 40.0f, 600.0f);
 			fl.log = ini.GetBoolValue("Flank", "bLog", fl.log);
 			auto& am = d.ambush;
 			am.enabled = ini.GetBoolValue("Ambush", "bEnabled", am.enabled);

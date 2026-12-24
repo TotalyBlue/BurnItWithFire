@@ -85,6 +85,8 @@ namespace Config
 		float stalkPause = 1.0f;     // average seconds between moves
 		float memory = 6.0f;         // seconds it still knows about the player after losing them
 		bool  idle = true;           // hanging spiders shuffle about now and then
+		float dangle = 40.0f;        // % of idle moves that are hanging from a thread instead
+		int   dangleMax = 3;         // at once
 		float idlePause = 6.0f;
 		float wallShare = 40.0f;     // percent that would rather hang on a wall than on the ceiling
 		bool  flee = true;           // hurt on the floor: run up a wall
@@ -114,6 +116,7 @@ namespace Config
 		float                    rushEvery = 4.0f;    // seconds on the ground between rushes
 		float                    rushMax = 14.0f;     // longest time on the walls per rush
 		float                    leapRange = 700.0f;  // jumps at its target from this far (sideways)
+		std::vector<std::string> noLeapRaces;           // these never leap, off a wall or off the floor
 		float                    pounceEvery = 6.0f;  // on the ground: average seconds between leaping bites, 0 = off
 		float                    pounceMin = 230.0f;  // from this far
 		float                    pounceMax = 600.0f;
@@ -132,7 +135,6 @@ namespace Config
 			int   minSpiders = 3;
 			float every = 10.0f;
 			float speed = 300.0f;
-			float silkSpeed = 140.0f;
 			bool  log = true;
 		} flank;
 		struct Ambush

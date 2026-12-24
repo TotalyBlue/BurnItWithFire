@@ -538,8 +538,9 @@ namespace SpiderLegs
 					for (int i = 0; i < rig.count; ++i) {
 						auto&       L = s.leg[i];
 						const V3    h = HomeWorld(s, i, anchor, rightL, fwdL);
-						const V3    in = (anchor - h) * 0.22f + bodyUp * ((6.0f + 5.0f * std::sin(now * 1.9f + 1.7f * static_cast<float>(i))) * sc);
-						const float k = 1.0f - std::exp(-dt / 0.12f);
+						const V3    in = (anchor - h) * 0.22f + bodyUp * ((6.0f + 5.0f * std::sin(now * 1.9f + 1.7f * static_cast<float>(i))) * sc) +
+						                 fwdL * (cp.busy ? 14.0f * sc * std::sin(now * 11.0f + kPi * static_cast<float>((rig.legs[i].row + (rig.legs[i].right ? 1 : 0)) & 1)) : 0.0f);
+						const float k = 1.0f - std::exp(-dt / (cp.busy ? 0.04f : 0.12f));
 						L.swing = false;
 						L.plant = (L.plant - h).Length() > 90.0f * sc ? h + in : L.plant + s.vel * dt + (h + in - L.plant - s.vel * dt) * k;
 						L.nrm = bodyUp;
