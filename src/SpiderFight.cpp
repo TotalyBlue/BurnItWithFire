@@ -2,6 +2,7 @@
 #include "SpiderAttack.h"
 #include "AnimMath.h"
 #include "Config.h"
+#include "SpiderBrood.h"
 #include "SpiderClimb.h"
 #include "SpiderLegs.h"
 #include "SpiderPath.h"
@@ -296,7 +297,8 @@ namespace SpiderFight
 					continue;
 				}
 				const bool ok = SpiderClimb::Pounce(a, land.point, hop);
-				it->second = g_time + (ok ? cfg.pounceEvery * (0.6f + 0.8f * Roll()) : 1.5f);
+				// (The young ones less often: they would take all the turns.)
+				it->second = g_time + (ok ? cfg.pounceEvery * (0.6f + 0.8f * Roll()) * (SpiderBrood::IsYoung(a->GetFormID()) ? 2.0f : 1.0f) : 1.5f);
 				if (Log()) {
 					logger::info("FIGHT {:08X} '{}' {} from {:.0f} away", a->GetFormID(), a->GetName(), ok ? "leaps off the ground" : "could not leap", d);
 				}

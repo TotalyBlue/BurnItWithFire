@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Writes dist/SpiderPack.esp (a light plugin) and its .seq: the quest behind the MCM, and the two young spiders."""
+import os, struct
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dist')
+z = lambda s: s.encode() + b'\0'
+w = lambda s: struct.pack('<H', len(s)) + s.encode()
+sub = lambda t, d: t.encode() + struct.pack('<H', len(d)) + d
+rec = lambda t, fid, d, fl=0: t.encode() + struct.pack('<IIIIHH', len(d), fl, fid, 0, 44, 0) + d
+grp = lambda t, d: b'GRUP' + struct.pack('<I4sIIHH', len(d) + 24, t.encode(), 0, 0, 0, 0) + d
+h = bytes.fromhex
+OWN = 0x01000000
+QUEST, YOUNG, SNOW = OWN | 0x800, OWN | 0x801, OWN | 0x802
+
+# --- quest: laid out like SkyUI's own menu quest. Script with ModName and Pages, player alias that reloads it.
+pages = ['General', 'Lurking', 'Fighting', 'Trees and young', 'Technical']
+props = w('ModName') + bytes([2, 1]) + w('SpiderPack')
+props += w('Pages') + bytes([12, 1]) + struct.pack('<I', len(pages)) + b''.join(w(p) for p in pages)
+vmad = struct.pack('<HHH', 5, 2, 1) + w('SpiderPack_MCM') + bytes([0]) + struct.pack('<H', 2) + props
+vmad += bytes([2]) + struct.pack('<H', 0) + w('')                      # no fragments
+vmad += struct.pack('<H', 1) + struct.pack('<HhI', 0, 0, QUEST)       # one alias (0) of this quest
+vmad += struct.pack('<HHH', 5, 2, 1) + w('SKI_PlayerLoadGameAlias') + bytes([0]) + struct.pack('<H', 0)
+quest = sub('EDID', z('SpiderPackMenu')) + sub('VMAD', vmad) + sub('FULL', z('SpiderPack'))
+quest += sub('DNAM', h('110100ff0000000000000000')) + sub('NEXT', b'') + sub('ANAM', struct.pack('<I', 1))
+quest += sub('ALST', struct.pack('<I', 0)) + sub('ALID', z('PlayerAlias')) + sub('FNAM', struct.pack('<I', 0))
+quest += sub('ALFR', struct.pack('<I', 0x14)) + sub('VTCK', struct.pack('<I', 0)) + sub('ALED', b'')
+
+# --- young spiders: the game's small frostbite spider and its white cousin, level 1, no loot, do not respawn.
+def spider(edid, snow):
+    d = sub('EDID', z(edid)) + sub('OBND', h('d1ffbdff00002f0043005900'))
+    d += sub('ACBS', h('100000000000000001000000000064002300000000000000'))
+    for f in ('7f99020000000000', '1300000000000000', '93e8020000000000'):
+        d += sub('SNAM', h(f))
+    d += sub('VTCK', h('1df20100')) + sub('RNAM', h('f8310100'))
+    if snow:
+        d += sub('SPCT', h('01000000')) + sub('SPLO', h('bc0f0e00')) + sub('WNAM', h('0e8c0400'))
+    d += sub('AIDT', h('0204320000010000000000000000000000000000')) + sub('KSIZ', h('01000000')) + sub('KWDA', h('5c8a0f00'))
+    d += sub('CNAM', h('cb4c0400')) + sub('FULL', z('Frostbite Spiderling')) + sub('DATA', b'')
+    d += sub('DNAM', h('0f' * 18 + '00' * 18 + '0f00' '0400' '1900' + '00' * 6 + '01000100'))
+    d += sub('ZNAM', h('46140400')) + sub('NAM5', h('ff00')) + sub('NAM6', h('0000803f')) + sub('NAM7', h('0000a041')) + sub('NAM8', h('01000000'))
+    d += sub('CSCR', h('338a0300')) + sub('DOFT', h('00390500')) + sub('DPLT', h('811e0200')) + sub('QNAM', h('8180003f8180003f8180003f'))
+    return d
+
+npcs = grp('NPC_', rec('NPC_', YOUNG, spider('SpiderPackYoung', False)) + rec('NPC_', SNOW, spider('SpiderPackYoungSnow', True)))
+qust = grp('QUST', rec('QUST', QUEST, quest))
+head = sub('HEDR', struct.pack('<fII', 1.7, 5, 0x803)) + sub('CNAM', z('Blue')) + sub('MAST', z('Skyrim.esm')) + sub('DATA', b'\0' * 8)
+open(os.path.join(out, 'SpiderPack.esp'), 'wb').write(rec('TES4', 0, head, 0x200) + npcs + qust)
+os.makedirs(os.path.join(out, 'seq'), exist_ok=True)
+open(os.path.join(out, 'seq', 'SpiderPack.seq'), 'wb').write(struct.pack('<I', QUEST))

@@ -3,6 +3,7 @@
 #include "AnimMath.h"
 #include "Config.h"
 #include "SpiderAttack.h"
+#include "SpiderBrood.h"
 #include "SpiderClimb.h"
 #include "SpiderFight.h"
 #include "SpiderLegs.h"
@@ -120,7 +121,7 @@ namespace SpiderFlank
 				}
 				if (a->IsPlayerTeammate() || a->IsCommandedActor()) {
 					++against;
-				} else if (SpiderLegs::RaceMatches(a->GetRace(), cfg.fight.races) && TargetOf(a)) {
+				} else if (SpiderLegs::RaceMatches(a->GetRace(), cfg.fight.races) && !SpiderBrood::IsYoung(a->GetFormID()) && TargetOf(a)) {
 					a_spiders.push_back(ptr);
 				}
 			}

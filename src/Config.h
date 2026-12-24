@@ -6,7 +6,7 @@ namespace Config
 	struct Spider
 	{
 		bool  enabled = true;
-		int   maxSpiders = 10;
+		int   maxSpiders = 16;
 		float radius = 2500.0f;
 		float stepDist = 20.0f;
 		float stepDistMax = 32.0f;
@@ -132,6 +132,18 @@ namespace Config
 
 	struct Data
 	{
+		struct Young
+		{
+			bool  enabled = true;
+			float chance = 75.0f;  // percent of the grown ones that have any
+			int   each = 3;        // at most, 1 to this many
+			int   giants = 5;      // the same for giants
+			int   most = 10;       // alive at once
+			float size = 0.4f;
+			float health = 5.0f;
+			float damage = 0.3f;
+			bool  log = true;
+		} young;
 		struct Trees
 		{
 			bool  enabled = true;
@@ -169,4 +181,11 @@ namespace Config
 
 	const Data& Get();
 	void        Load();
+
+	// For the menu. What the player changed is kept in a file of its own, on top of SpiderPack.ini, so an update of the mod
+	// does not lose it.
+	float Value(const char* a_section, const char* a_key, float a_default);
+	float Shipped(const char* a_section, const char* a_key, float a_default);  // as in SpiderPack.ini
+	void  Change(const char* a_section, const char* a_key, float a_value, float a_default);
+	void  ForgetChanges();
 }

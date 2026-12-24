@@ -8,6 +8,9 @@ GPL-3.0. Changed December 2026:
   dips in ceilings no longer stop a spider; positions are made safe before saving.
 - Legs: the body rolls over when a spider drops; crawling spiders keep priority for IK.
 - Renamed the plugin, its INI and its log.
+- No longer needs FluidMotionNPC: the frame, animation and path hooks (`src/OwnHooks.*`, `src/PathProbe.*`) are taken from
+  FluidMotionNPC by tonycubed2 (https://github.com/Tonycubed2/FluidMotionNPC, GPL-3.0), itself from Fluid Motion by megakuutti.
+- Added flanking, tree hiding, young spiders, an in-game menu and a small plugin file.
 
 The original notice follows.
 

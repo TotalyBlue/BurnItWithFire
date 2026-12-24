@@ -4,7 +4,19 @@ namespace Config
 {
 	namespace
 	{
-		Data g_data;
+		constexpr auto kShipped = "Data/SKSE/Plugins/SpiderPack.ini";
+		constexpr auto kChanged = "Data/SKSE/Plugins/SpiderPack_MCM.ini";
+
+		// The animation threads may be reading the old settings while new ones come in from the menu, so old ones are kept.
+		std::deque<Data>         g_all(1);
+		std::atomic<const Data*> g_now{ &g_all.front() };
+		std::mutex               g_lock;
+		CSimpleIniA              g_shipped, g_changed;
+
+		float Number(const CSimpleIniA& a_ini, const char* a_section, const char* a_key, float a_default)
+		{
+			return a_key[0] == 'b' ? (a_ini.GetBoolValue(a_section, a_key, a_default > 0.5f) ? 1.0f : 0.0f) : static_cast<float>(a_ini.GetDoubleValue(a_section, a_key, a_default));
+		}
 
 		std::vector<std::string> SplitList(std::string_view a_s)
 		{
@@ -28,16 +40,56 @@ namespace Config
 		}
 	}
 
-	const Data& Get() { return g_data; }
+	const Data& Get() { return *g_now.load(std::memory_order_acquire); }
+
+	float Shipped(const char* a_section, const char* a_key, float a_default)
+	{
+		std::scoped_lock l(g_lock);
+		return Number(g_shipped, a_section, a_key, a_default);
+	}
+
+	float Value(const char* a_section, const char* a_key, float a_default)
+	{
+		std::scoped_lock l(g_lock);
+		return Number(g_changed, a_section, a_key, Number(g_shipped, a_section, a_key, a_default));
+	}
+
+	void Change(const char* a_section, const char* a_key, float a_value, float a_default)
+	{
+		std::scoped_lock l(g_lock);
+		if (std::fabs(a_value - Number(g_shipped, a_section, a_key, a_default)) < 0.0005f) {
+			g_changed.Delete(a_section, a_key, true);
+		} else {
+			const auto text = a_key[0] == 'b' ? std::string(a_value > 0.5f ? "true" : "false") : a_key[0] == 'i' ? std::format("{}", std::lround(a_value)) : std::format("{:.3g}", a_value);
+			g_changed.SetValue(a_section, a_key, text.c_str());
+		}
+		if (g_changed.SaveFile(kChanged) < 0) {
+			logger::error("Config: could not write {}", kChanged);
+		}
+	}
+
+	void ForgetChanges()
+	{
+		std::scoped_lock l(g_lock);
+		g_changed.Reset();
+		g_changed.SaveFile(kChanged);
+	}
 
 	void Load()
 	{
-		CSimpleIniA ini;
+		std::scoped_lock l(g_lock);
+		CSimpleIniA      ini;
 		ini.SetUnicode();
-		const auto rc = ini.LoadFile("Data/SKSE/Plugins/SpiderPack.ini");
-		if (rc < 0) {
+		if (ini.LoadFile(kShipped) < 0) {
 			logger::warn("Config: SpiderPack.ini not found, using defaults");
 		}
+		const bool changed = ini.LoadFile(kChanged) >= 0;  // on top
+		g_shipped.Reset();
+		g_shipped.SetUnicode();
+		g_shipped.LoadFile(kShipped);
+		g_changed.Reset();
+		g_changed.SetUnicode();
+		g_changed.LoadFile(kChanged);
 		Data d;
 
 		{
@@ -177,6 +229,19 @@ namespace Config
 			fk("fEvery", fl.every);
 			fk("fSpeed", fl.speed);
 			fl.log = ini.GetBoolValue("Flank", "bLog", fl.log);
+			auto& yo = d.young;
+			auto  fy = [&](const char* a_key, float& a_v) { a_v = static_cast<float>(ini.GetDoubleValue("Young", a_key, a_v)); };
+			yo.enabled = ini.GetBoolValue("Young", "bEnabled", yo.enabled);
+			fy("fChance", yo.chance);
+			yo.each = static_cast<int>(ini.GetLongValue("Young", "iEach", yo.each));
+			yo.giants = static_cast<int>(ini.GetLongValue("Young", "iGiants", yo.giants));
+			yo.most = std::clamp(static_cast<int>(ini.GetLongValue("Young", "iMost", yo.most)), 0, 40);
+			fy("fSize", yo.size);
+			yo.size = std::clamp(yo.size, 0.15f, 1.0f);
+			fy("fHealth", yo.health);
+			yo.health = (std::max)(yo.health, 1.0f);
+			fy("fDamage", yo.damage);
+			yo.log = ini.GetBoolValue("Young", "bLog", yo.log);
 			auto& tr = d.trees;
 			auto  ft = [&](const char* a_key, float& a_v) { a_v = static_cast<float>(ini.GetDoubleValue("Trees", a_key, a_v)); };
 			tr.enabled = ini.GetBoolValue("Trees", "bEnabled", tr.enabled);
@@ -198,8 +263,9 @@ namespace Config
 			am.log = ini.GetBoolValue("Ambush", "bLog", am.log);
 		}
 
-		g_data = std::move(d);
-		logger::info("Config: spiders {} (max {}, radius {:.0f}, omni {}), {} exclusion pattern(s)", g_data.spider.enabled ? "on" : "off", g_data.spider.maxSpiders,
-			g_data.spider.radius, g_data.spider.omni, g_data.spider.excludeRaces.size());
+		const auto& now = g_all.emplace_back(std::move(d));
+		g_now.store(&now, std::memory_order_release);
+		logger::info("Config: spiders {} (max {}, radius {:.0f}, omni {}), {} exclusion pattern(s){}", now.spider.enabled ? "on" : "off", now.spider.maxSpiders, now.spider.radius,
+			now.spider.omni, now.spider.excludeRaces.size(), changed ? ", with changes from the menu" : "");
 	}
 }

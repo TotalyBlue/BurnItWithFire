@@ -2,7 +2,8 @@
 
 Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim SE/AE.
 
-**Requires** SKSE64, Address Library and FluidMotionNPC v6 or newer.
+**Requires** SKSE64 and Address Library. **Optional:** SkyUI for the in-game menu (MCM).
+Works with or without FluidMotionNPC. With it installed the two share spiders through its public API.
 **Replaces** FluidMotionSpiders. Disable it; if both are installed SpiderPack stays inactive and says so in its log.
 
 ## What it does now
@@ -21,6 +22,8 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
   rock to climb they still fall. The ones in Helgen keep are left alone.
 - Idle spiders prefer the rock beside cobwebs.
 - Outdoors the smaller spiders are smaller still and hide up in the trees. Once they have noticed you they keep the trunk between you and them, and leap when you come close (`[Trees]` in the INI).
+- Grown spiders may have a few tiny young ones around them that die in one hit. They never appear in front of your eyes, and are
+  removed when you leave (`[Young]` in the INI).
 - Big spiders that are stuck at a small tunnel make their own way through, tucked in as small as it takes, and are full size
   again when there is room.
 - Spiders that have not noticed you sometimes hang from the ceiling on a thread. They climb back up when they do.
@@ -31,22 +34,24 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.
 
-Planned: attack turns and roles, MCM.
-
-Settings: `SKSE/Plugins/SpiderPack.ini`.
+Settings: the MCM in game, or `SKSE/Plugins/SpiderPack.ini`. Changes from the MCM are kept in `SpiderPack_MCM.ini`, on top of the other.
 
 ## Building
 
 Push to GitHub. Actions builds it and attaches `SpiderPack.zip` to the run (also on the `ci-out` branch).
 
+The plugin and the menu's script are ready made in `dist`. To rebuild them: `python3 tools/make_esp.py` writes `SpiderPack.esp`, and
+`papyrus-compiler compile -nocache -i dist/Source/Scripts -o dist/Scripts -h tools/papyrus`
+(https://github.com/russo-2025/papyrus-compiler) compiles the script.
+
 ## Tests
 
-`tests/flank.cpp` and `tests/trees.cpp` (same command) check the flanking and the hiding in trees, `tools/make_silk.cpp` makes the thread's model and texture.
+`tests/flank.cpp`, `tests/trees.cpp` and `tests/brood.cpp` (same command) check the flanking, the hiding in trees and the young, `tools/make_silk.cpp` makes the thread's model and texture.
 
 `tests/sim.cpp` runs the real climbing and lurking code in simulated rooms and caves, without the game:
 
-    g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp tests/stubs.cpp -o sim && ./sim
-    g++ -std=c++23 -O2 -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp tests/stubs.cpp -o fight && ./fight
+    g++ -std=c++23 -O2 -fpermissive -w -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp src/SpiderBrood.cpp tests/stubs.cpp -o sim && ./sim
+    g++ -std=c++23 -O2 -fpermissive -w -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp src/SpiderBrood.cpp tests/stubs.cpp -o fight && ./fight
 
 ## License
 

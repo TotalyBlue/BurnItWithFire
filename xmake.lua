@@ -1,6 +1,6 @@
 set_xmakever("3.0.0")
 set_project("SpiderPack")
-set_version("0.12.1")
+set_version("0.13.0")
 set_arch("x64")
 set_languages("c++23")
 set_warnings("allextra")

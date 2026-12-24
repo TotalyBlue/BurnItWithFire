@@ -3,6 +3,7 @@
 #include "AnimMath.h"
 #include "Config.h"
 #include "SpiderAmbush.h"
+#include "SpiderBrood.h"
 #include "SpiderLegs.h"
 #include "SpiderPath.h"
 
@@ -69,7 +70,7 @@ namespace SpiderTrees
 		{
 			const auto& cfg = Config::Get().lurk;
 			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || !SpiderLegs::RaceMatches(a->GetRace(), cfg.races) || SpiderLegs::RaceMatches(a->GetRace(), cfg.excludeRaces) ||
-				SpiderAmbush::Busy(a->GetFormID())) {
+				SpiderAmbush::Busy(a->GetFormID()) || SpiderBrood::IsYoung(a->GetFormID())) {
 				return false;
 			}
 			const auto* st = a->AsActorState();

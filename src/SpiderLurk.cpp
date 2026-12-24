@@ -2,6 +2,7 @@
 #include "SpiderAmbush.h"
 #include "AnimMath.h"
 #include "Config.h"
+#include "SpiderBrood.h"
 #include "SpiderClimb.h"
 #include "SpiderFlank.h"
 #include "SpiderLegs.h"
@@ -91,7 +92,7 @@ namespace SpiderLurk
 		{
 			const auto& cfg = Config::Get().lurk;
 			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || SpiderAmbush::Busy(a->GetFormID()) || SpiderFlank::Busy(a->GetFormID()) || SpiderSqueeze::Busy(a->GetFormID()) ||
-				SpiderTrees::Busy(a->GetFormID())) {
+				SpiderTrees::Busy(a->GetFormID()) || SpiderBrood::IsYoung(a->GetFormID())) {
 				return false;
 			}
 			if (!Matches(a->GetRace(), cfg.races) || Matches(a->GetRace(), cfg.excludeRaces)) {
