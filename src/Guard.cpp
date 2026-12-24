@@ -25,9 +25,9 @@ namespace Guard
 					const char* in = g_in.load();
 					const int   posts = g_posts.load();
 					if (in || posts) {
-						logger::warn("GUARD no frames for 8 s, stopped INSIDE SpiderPack: {}, {} leg update(s) running", in ? in : "not in the frame code", posts);
+						logger::warn("GUARD no frames for 8 s, stopped INSIDE Burn It With Fire: {}, {} leg update(s) running", in ? in : "not in the frame code", posts);
 					} else {
-						logger::info("GUARD no frames for 8 s, SpiderPack is not running anything (loading, a menu, or something else froze)");
+						logger::info("GUARD no frames for 8 s, Burn It With Fire is not running anything (loading, a menu, or something else froze)");
 					}
 				}
 			}
@@ -38,7 +38,7 @@ namespace Guard
 	{
 		std::error_code ec;
 		if (const auto dir = SKSE::log::log_directory()) {
-			std::filesystem::copy_file(*dir / "SpiderPack.log", *dir / "SpiderPack.previous.log", std::filesystem::copy_options::overwrite_existing, ec);
+			std::filesystem::copy_file(*dir / "BurnItWithFire.log", *dir / "BurnItWithFire.previous.log", std::filesystem::copy_options::overwrite_existing, ec);
 		}
 	}
 

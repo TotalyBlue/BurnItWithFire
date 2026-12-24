@@ -118,7 +118,7 @@ namespace Config
 		float                    rushEvery = 4.0f;    // seconds on the ground between rushes
 		float                    rushMax = 14.0f;     // longest time on the walls per rush
 		float                    leapRange = 700.0f;  // jumps at its target from this far (sideways)
-		bool                     squeeze = true;        // big spiders make themselves small in tunnels
+		bool                     squeeze = false;       // big spiders make themselves small in tunnels
 		bool                     giantsClimb = false;   // giants rush over the walls; otherwise they back off and call young ones
 		float                    callEvery = 16.0f;     // seconds between that
 		int                      call = 3;              // at most this many
@@ -178,7 +178,7 @@ namespace Config
 		} flank;
 		struct Ambush
 		{
-			bool  enabled = true;
+			bool  enabled = false;
 			float speed = 420.0f;
 			bool  log = true;
 		} ambush;
@@ -191,10 +191,10 @@ namespace Config
 	const Data& Get();
 	void        Load();
 
-	// For the menu. What the player changed is kept in a file of its own, on top of SpiderPack.ini, so an update of the mod
+	// For the menu. What the player changed is kept in a file of its own, on top of BurnItWithFire.ini, so an update of the mod
 	// does not lose it.
 	float Value(const char* a_section, const char* a_key, float a_default);
-	float Shipped(const char* a_section, const char* a_key, float a_default);  // as in SpiderPack.ini
+	float Shipped(const char* a_section, const char* a_key, float a_default);  // as in BurnItWithFire.ini
 	void  Change(const char* a_section, const char* a_key, float a_value, float a_default);
 	void  ForgetChanges();
 }

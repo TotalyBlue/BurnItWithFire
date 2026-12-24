@@ -6,7 +6,7 @@
 #include <functional>
 #include <random>
 using V=RE::NiPoint3; using namespace RE;
-Config::Data g; namespace Config{const Data&Get(){return g;}}
+Config::Data g=[]{Config::Data d;d.fight.squeeze=d.ambush.enabled=true;return d;}(); /* optional features on, so they are tested */ namespace Config{const Data&Get(){return g;}}
 namespace Host{bool Enabled(){return true;}bool Traversing(FormID){return false;}void Claim(FormID,float){}bool OnNavmesh(Actor*,Actor*){return true;}void NoteDriven(FormID,float){}}
 namespace SpiderLegs{bool Has(FormID){return true;}bool RaceMatches(const TESRace*r,const std::vector<std::string>&p){for(auto&x:p)if(r->formEditorID.find(x)!=std::string::npos)return true;return false;}}
 struct World{TESObjectCELL cell;TESBoundObject stat,cage;TESObjectREFR rs{&stat},rc{&cage};hkpCollidable solid{COL_LAYER::kStatic,&rs},bars{COL_LAYER::kStatic,&rc};PlayerCharacter pl;std::vector<std::unique_ptr<Actor>> sp;ProcessLists pr;

@@ -4,8 +4,8 @@ namespace Config
 {
 	namespace
 	{
-		constexpr auto kShipped = "Data/SKSE/Plugins/SpiderPack.ini";
-		constexpr auto kChanged = "Data/SKSE/Plugins/SpiderPack_MCM.ini";
+		constexpr auto kShipped = "Data/SKSE/Plugins/BurnItWithFire.ini";
+		constexpr auto kChanged = "Data/SKSE/Plugins/BurnItWithFire_MCM.ini";
 
 		// The animation threads may be reading the old settings while new ones come in from the menu, so old ones are kept.
 		std::deque<Data>         g_all(1);
@@ -81,7 +81,7 @@ namespace Config
 		CSimpleIniA      ini;
 		ini.SetUnicode();
 		if (ini.LoadFile(kShipped) < 0) {
-			logger::warn("Config: SpiderPack.ini not found, using defaults");
+			logger::warn("Config: BurnItWithFire.ini not found, using defaults");
 		}
 		const bool changed = ini.LoadFile(kChanged) >= 0;  // on top
 		g_shipped.Reset();

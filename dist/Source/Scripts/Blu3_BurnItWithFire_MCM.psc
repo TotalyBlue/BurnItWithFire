@@ -1,5 +1,5 @@
-Scriptname SpiderPack_MCM extends SKI_ConfigBase
-{SpiderPack's menu. The settings themselves, their texts and their limits come from SpiderPack.dll.}
+Scriptname Blu3_BurnItWithFire_MCM extends SKI_ConfigBase
+{Burn It With Fire's menu. The settings themselves, their texts and their limits come from BurnItWithFire.dll.}
 
 int[] _option   ; what SkyUI calls each line on this page
 int _first
@@ -38,13 +38,14 @@ Event OnConfigOpen()
 EndEvent
 
 Function SetUp()
-	ModName = "SpiderPack"
-	Pages = new string[5]
+	ModName = "Burn It With Fire"
+	Pages = new string[6]
 	Pages[0] = "General"
 	Pages[1] = "Lurking"
-	Pages[2] = "Fighting"
-	Pages[3] = "Trees and young"
-	Pages[4] = "Technical"
+	Pages[2] = "Combat"
+	Pages[3] = "Outdoors"
+	Pages[4] = "Spiderlings"
+	Pages[5] = "Advanced"
 EndFunction
 
 Event OnConfigClose()
@@ -65,7 +66,7 @@ Event OnPageReset(string a_page)
 	_count = Count(page)
 	SetCursorFillMode(TOP_TO_BOTTOM)
 	If _first < 0
-		AddTextOption("SpiderPack.dll is not running, see SpiderPack.log", "")
+		AddTextOption("BurnItWithFire.dll is not loaded", "")
 		Return
 	EndIf
 	int i = 0
@@ -86,9 +87,11 @@ Event OnPageReset(string a_page)
 	EndWhile
 	If page == 0
 		SetCursorPosition(1)
-		AddHeaderOption("SpiderPack " + Version())
-		AddTextOption(Mode(), "")
-		_reset = AddTextOption("Everything back to normal", "Reset")
+		AddHeaderOption("Information")
+		AddTextOption("Version", Version())
+		AddTextOption("Status", Mode())
+		AddHeaderOption("Maintenance")
+		_reset = AddTextOption("Restore Default Settings", "Reset")
 	EndIf
 EndEvent
 
@@ -112,7 +115,7 @@ EndFunction
 
 Event OnOptionSelect(int a_option)
 	If a_option == _reset
-		If ShowMessage("Set everything back to how SpiderPack.ini has it?")
+		If ShowMessage("Restore all settings to the values in BurnItWithFire.ini?")
 			ResetAll()
 			_changed = true
 			ForcePageReset()
@@ -157,7 +160,7 @@ EndEvent
 
 Event OnOptionHighlight(int a_option)
 	If a_option == _reset
-		SetInfoText("Forgets every change made in this menu.")
+		SetInfoText("Discards all changes made in this menu and restores the values from BurnItWithFire.ini.")
 		Return
 	EndIf
 	int item = ItemOf(a_option)

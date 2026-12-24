@@ -1,4 +1,4 @@
-// SpiderPack - frostbite spiders that lurk on ceilings and drop on the player.
+// Burn It With Fire - frostbite spiders that lurk on ceilings and drop on the player.
 // Fork of FluidMotionSpiders by tonycubed2, itself split out of "Fluid Motion: Pathfinding Overhaul"
 // by megakuutti (GPL-3.0). Stands on its own; shares spiders with FluidMotionNPC if that is installed. Replaces FluidMotionSpiders.
 
@@ -71,7 +71,11 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			Config::Load();
 			if (REX::W32::GetModuleHandleW(L"FluidMotionSpiders.dll")) {
-				logger::error("SpiderPack: FluidMotionSpiders is installed too. SpiderPack replaces it - disable one. SpiderPack stays inactive.");
+				logger::error("Burn It With Fire: FluidMotionSpiders is installed too. Burn It With Fire replaces it - disable one. Burn It With Fire stays inactive.");
+				break;
+			}
+			if (REX::W32::GetModuleHandleW(L"SpiderPack.dll")) {
+				logger::error("SpiderPack, the test version of this mod, is still installed. Remove it. Burn It With Fire stays inactive.");
 				break;
 			}
 			if (Host::Connect(&OnFrame, &OnPostGraph)) {
@@ -118,11 +122,11 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 	SKSE::Init(a_skse, { .logPattern = "[%H:%M:%S.%e] [%l] %v", .trampoline = true, .trampolineSize = 64 });
 
 	const auto ver = a_skse->RuntimeVersion();
-	logger::info("SpiderPack loaded, game runtime {}", ver.string());
+	logger::info("Burn It With Fire loaded, game runtime {}", ver.string());
 	const bool checked = ver == SKSE::RUNTIME_SSE_1_5_97 || ver == SKSE::RUNTIME_SSE_1_6_1170 || ver == SKSE::RUNTIME_SSE_1_7_99 ||
 	                     ver == SKSE::RUNTIME_SSE_1_7_104 || ver == SKSE::RUNTIME_VR_1_4_15;
 	if (!checked) {
-		logger::warn("SpiderPack was checked against 1.5.97, 1.6.1170, 1.7.99, 1.7.104 and VR 1.4.15");
+		logger::warn("Burn It With Fire was checked against 1.5.97, 1.6.1170, 1.7.99, 1.7.104 and VR 1.4.15");
 	}
 
 	SpiderBrood::Listen();

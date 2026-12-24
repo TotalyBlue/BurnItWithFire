@@ -1,5 +1,5 @@
 Scriptname SKI_ConfigBase extends SKI_QuestBase Hidden
-{Only the signatures of SkyUI's script that SpiderPack_MCM.psc uses.}
+{Only the signatures of SkyUI's script that Blu3_BurnItWithFire_MCM.psc uses.}
 string Property ModName Auto
 string[] Property Pages Auto
 int Property LEFT_TO_RIGHT = 1 AutoReadOnly

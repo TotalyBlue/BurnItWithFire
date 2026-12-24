@@ -1,10 +1,10 @@
-# SpiderPack
+# Burn It With Fire
 
 Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim SE/AE.
 
 **Requires** SKSE64 and Address Library. **Optional:** SkyUI for the in-game menu (MCM).
 Works with or without FluidMotionNPC. With it installed the two share spiders through its public API.
-**Replaces** FluidMotionSpiders. Disable it; if both are installed SpiderPack stays inactive and says so in its log.
+**Replaces** FluidMotionSpiders. Disable it; if both are installed Burn It With Fire stays inactive and says so in its log.
 
 ## What it does now
 
@@ -18,7 +18,7 @@ Works with or without FluidMotionNPC. With it installed the two share spiders th
 - In a fight, giant spiders stay on the ground. Now and then they back away, facing their target, and call a few young ones out
   from under them. (`bGiantsClimb`: they run over walls and ceilings at their target instead; a hard hit knocks them off.) Smaller ones run faster, circle and back off less, and join fights they can see nearby.
 - On the ground every spider now and then crouches and leaps at its target with the game's leaping bite.
-- Spiders asleep in ceiling holes crawl out, down a wall, and leap from there, instead of falling out. Where there is no
+- Optional, off by default (`[Ambush]`): spiders asleep in ceiling holes crawl out, down a wall, and leap from there, instead of falling out. Where there is no
   rock to climb they still fall. The ones in Helgen keep are left alone.
 - Idle spiders prefer the rock beside cobwebs.
 - Outdoors the smaller spiders are smaller still and hide up in the trees. Once they have noticed you they keep the trunk between you and them, and leap when you come close (`[Trees]` in the INI).
@@ -27,7 +27,7 @@ Works with or without FluidMotionNPC. With it installed the two share spiders th
   removed when you leave (`[Young]` in the INI). Optionally, packs of wild ones in the forests around
   Falkreath (`fWild`, off by default).
 - Very rarely a grown spider sits in a tree in those forests. It hides from you and only fights when you hurt it (`fFalkreath`).
-- Big spiders that are stuck at a small tunnel make their own way through, tucked in as small as it takes, and are full size
+- Optional, off by default (`bSqueeze`): big spiders that are stuck at a small tunnel make their own way through, tucked in as small as it takes, and are full size
   again when there is room. Only to reach someone the first time: after that they keep to their place.
 - Spiders that have not noticed you sometimes hang from the ceiling on a thread. They climb back up when they do.
 - When the spiders outnumber you (three or more, and more than you and your followers), one at a time goes round behind you
@@ -37,13 +37,13 @@ Works with or without FluidMotionNPC. With it installed the two share spiders th
 - For saves, hanging spiders are put on the floor, so uninstalling cannot leave one on a ceiling.
 - Everything from FluidMotionSpiders (IK legs, climbing to reach you in combat) is still there.
 
-Settings: the MCM in game, or `SKSE/Plugins/SpiderPack.ini`. Changes from the MCM are kept in `SpiderPack_MCM.ini`, on top of the other.
+Settings: the MCM in game, or `SKSE/Plugins/BurnItWithFire.ini`. Changes from the MCM are kept in `BurnItWithFire_MCM.ini`, on top of the other.
 
 ## Building
 
-Push to GitHub. Actions builds it and attaches `SpiderPack.zip` to the run (also on the `ci-out` branch).
+Push to GitHub. Actions builds it and attaches `BurnItWithFire.zip` to the run (also on the `ci-out` branch).
 
-The plugin and the menu's script are ready made in `dist`. To rebuild them: `python3 tools/make_esp.py` writes `SpiderPack.esp`, and
+The plugin and the menu's script are ready made in `dist`. To rebuild them: `python3 tools/make_esp.py` writes `Blu3_BurnItWithFire.esp`, and
 `papyrus-compiler compile -nocache -i dist/Source/Scripts -o dist/Scripts -h tools/papyrus`
 (https://github.com/russo-2025/papyrus-compiler) compiles the script.
 

@@ -14,7 +14,7 @@ namespace SpiderBrood
 
 	namespace
 	{
-		constexpr std::uint32_t kRecord = 'BROD', kVersion = 2, kId = 'SPDP';
+		constexpr std::uint32_t kRecord = 'BROD', kVersion = 2, kId = 'BIWF';
 		constexpr RE::FormID    kPlain = 0x23AAA, kSnow = 0x23AAC;  // the game's own small frostbite spiders
 		constexpr RE::FormID    kIntro = 0x109C1D, kCaged = 0x8E4FC;  // Helgen keep, and the one in a cage
 		constexpr float         kAgain = 10.0f;  // days until a spider that is back may have young again
@@ -143,7 +143,7 @@ namespace SpiderBrood
 			const auto skin = a_mother->GetSkin();
 			const bool white = snow && skin && skin == snow->skin;
 			auto*      dh = RE::TESDataHandler::GetSingleton();
-			if (auto* own = dh ? dh->LookupForm<RE::TESNPC>(white ? 0x802 : 0x801, "SpiderPack.esp") : nullptr) {
+			if (auto* own = dh ? dh->LookupForm<RE::TESNPC>(white ? 0x802 : 0x801, "Blu3_BurnItWithFire.esp") : nullptr) {
 				return own;
 			}
 			return RE::TESForm::LookupByID<RE::TESNPC>(white ? kSnow : kPlain);
@@ -337,7 +337,7 @@ namespace SpiderBrood
 					return;
 				}
 				auto*     dh = RE::TESDataHandler::GetSingleton();
-				auto*     own = dh ? dh->LookupForm<RE::TESNPC>(0x801, "SpiderPack.esp") : nullptr;
+				auto*     own = dh ? dh->LookupForm<RE::TESNPC>(0x801, "Blu3_BurnItWithFire.esp") : nullptr;
 				const int n = 2 + static_cast<int>(Roll() * 3.0f);
 				int       placed = 0;
 				for (int k = 0; k < n; ++k) {

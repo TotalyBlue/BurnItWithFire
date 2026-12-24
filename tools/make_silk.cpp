@@ -1,4 +1,4 @@
-// Makes the silk strand: dist/meshes/SpiderPack/silk.nif and dist/textures/SpiderPack/silk.dds.
+// Makes the silk strand: dist/meshes/BurnItWithFire/silk.nif and dist/textures/BurnItWithFire/silk.dds.
 // Needs nifly (https://github.com/ousnius/nifly): g++ -std=c++17 -Inifly/include -Inifly/external make_silk.cpp libnifly.a
 #include "NifFile.hpp"
 #include <cmath>
@@ -14,7 +14,7 @@ int main(int argc, char** argv)
 	auto& hdr = nif.GetHeader();
 	{
 		auto root = std::make_unique<BSFadeNode>();
-		root->name.get() = "SpiderPackSilk";
+		root->name.get() = "BurnItWithFireSilk";
 		root->flags = 524302;
 		hdr.ReplaceBlock(0, std::move(root));
 	}
@@ -47,7 +47,7 @@ int main(int argc, char** argv)
 	shape->SetVertexColors(true);
 	sh->shaderFlags1 = 0x80000008;  // depth test, vertex alpha (as on the game's webs)
 	sh->shaderFlags2 = 0x40000030;  // both sides, vertex colours, lit by the room
-	sh->sourceTexture.get() = "textures\\SpiderPack\\silk.dds";
+	sh->sourceTexture.get() = "textures\\BurnItWithFire\\silk.dds";
 	sh->textureClampMode = 3 | (255u << 8);
 	sh->falloffStartOpacity = sh->falloffStopOpacity = 1.0f;
 	sh->baseColor = Color4(1.0f, 1.0f, 1.0f, 0.9f);
@@ -58,12 +58,12 @@ int main(int argc, char** argv)
 	al->flags = 4333;  // blend, no test
 	al->threshold = 0;
 	nif.AssignAlphaProperty(shape, std::move(al));
-	if (nif.Save(dist + "/meshes/SpiderPack/silk.nif")) {
+	if (nif.Save(dist + "/meshes/BurnItWithFire/silk.nif")) {
 		return 1;
 	}
 
 	// 16x4, uncompressed, with mipmaps: opaque in the middle, clear at the edges.
-	std::ofstream f(dist + "/textures/SpiderPack/silk.dds", std::ios::binary);
+	std::ofstream f(dist + "/textures/BurnItWithFire/silk.dds", std::ios::binary);
 	uint32_t      h[32]{};
 	h[0] = 0x20534444; h[1] = 124; h[2] = 0x2100F; h[3] = 4; h[4] = 16; h[5] = 64; h[7] = 5;
 	h[19] = 32; h[20] = 0x41; h[22] = 32; h[23] = 0xFF0000; h[24] = 0xFF00; h[25] = 0xFF; h[26] = 0xFF000000; h[27] = 0x401008;

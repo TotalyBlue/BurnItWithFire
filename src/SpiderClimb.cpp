@@ -133,7 +133,7 @@ namespace SpiderClimb
 			V3          m = dl > 4.0f ? ds * (1.0f / dl) : OnPlane(a_fwd, a_n, a_fwd);
 			const V3    up = OnPlane({ 0, 0, 1 }, a_n, { 0, 0, 0 });
 			const float upl = up.Length();
-			// SpiderPack: not on ceilings. A dip in the ceiling put the target "behind" the surface, which turned the
+			// Burn It With Fire: not on ceilings. A dip in the ceiling put the target "behind" the surface, which turned the
 			// spider back uphill, and it paced back and forth in front of every bump.
 			if (upl > 0.3f && a_n.z > -0.7f) {
 				const V3 upD = up * (1.0f / upl);
@@ -239,7 +239,7 @@ namespace SpiderClimb
 						if (n2.z < minNz) {
 							return false;
 						}
-						// SpiderPack: no exposed() here. The spider's own ray reached this point, so it is not hidden, and in
+						// Burn It With Fire: no exposed() here. The spider's own ray reached this point, so it is not hidden, and in
 						// a corner of uneven rock that test ran into the floor or ceiling and refused good walls.
 						a_out = { hit.point, n2, 1 };
 						return true;
@@ -251,7 +251,7 @@ namespace SpiderClimb
 				const V3 from = p1 + n * H;
 				if (cast(from, p1 - n * (20.0f * sc), hit)) {
 					const V3 nh = Norm(hit.normal, n);
-					// SpiderPack: exposed() dropped here too. crosses() already checks the way to this point is clear.
+					// Burn It With Fire: exposed() dropped here too. crosses() already checks the way to this point is clear.
 					if (nh.Dot(n) >= 0.5f && nh.z >= minNz) {
 						a_out = { hit.point, nh, 2 };
 						return true;
@@ -880,7 +880,7 @@ namespace SpiderClimb
 					// v3: a step that turns the body by more than ~80 degrees wraps around an edge. It must really go
 					// AROUND it: out past the edge along the current surface, then over to the new one. A spider on a
 					// ceiling used to find the floor of the room above through a seam and walk on top of it.
-					// SpiderPack: not for kind 1 (walked into a surface ahead). That is an inside corner, there is no edge to
+					// Burn It With Fire: not for kind 1 (walked into a surface ahead). That is an inside corner, there is no edge to
 					// go around, and testing past it always hit the wall itself, so floor -> vertical wall was refused.
 					if (!x && t.kind != 1 && t.n.Dot(c.nT) < 0.2f) {
 						const V3    p0 = c.A + c.nT * hv;

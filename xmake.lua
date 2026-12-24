@@ -1,5 +1,5 @@
 set_xmakever("3.0.0")
-set_project("SpiderPack")
+set_project("BurnItWithFire")
 set_version("1.0.0")
 set_arch("x64")
 set_languages("c++23")
@@ -17,13 +17,13 @@ includes("lib/commonlibsse-ng")
 
 add_requires("xbyak")
 
-target("SpiderPack", function()
+target("BurnItWithFire", function()
     add_deps("commonlibsse-ng")
     add_packages("xbyak")
     add_rules("commonlibsse-ng.plugin", {
-        name = "SpiderPack",
+        name = "BurnItWithFire",
         author = "Blue, megakuutti, Tony Torres",
-        description = "Spiders that lurk on ceilings and ambush"
+        description = "Burn It With Fire - Frostbite Spider Overhaul"
     })
 
     add_files("src/**.cpp")

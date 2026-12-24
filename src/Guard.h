@@ -1,9 +1,9 @@
 #pragma once
 
-// Tells, after a freeze, whether the game was inside SpiderPack's code when it stopped.
+// Tells, after a freeze, whether the game was inside Burn It With Fire's code when it stopped.
 namespace Guard
 {
-	void KeepOldLog();  // SpiderPack.log of the last session becomes SpiderPack.previous.log. Call before SKSE::Init.
+	void KeepOldLog();  // BurnItWithFire.log of the last session becomes BurnItWithFire.previous.log. Call before SKSE::Init.
 	void Start();
 	void Enter(const char* a_what);  // in the frame callback, before each part
 	void Leave();

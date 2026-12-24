@@ -36,15 +36,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { "BUILD FAILED" | Out-File ci/status.txt; exit 1 }
           "OK" | Out-File ci/status.txt
           New-Item -ItemType Directory -Force ci/SKSE/Plugins | Out-Null
-          Get-ChildItem build -Recurse -Include SpiderPack.dll,SpiderPack.pdb | Copy-Item -Destination ci/SKSE/Plugins
+          Get-ChildItem build -Recurse -Include BurnItWithFire.dll,BurnItWithFire.pdb | Copy-Item -Destination ci/SKSE/Plugins
           Copy-Item dist/SKSE/Plugins/* ci/SKSE/Plugins
-          Copy-Item -Recurse dist/SpiderPack.esp, dist/seq, dist/Scripts, dist/Source, dist/meshes, dist/textures -Destination ci
-          if (-not (Test-Path ci/SKSE/Plugins/SpiderPack.ini)) { "INI MISSING" | Out-File ci/status.txt; exit 1 }
+          Copy-Item -Recurse dist/Blu3_BurnItWithFire.esp, dist/seq, dist/Scripts, dist/Source, dist/meshes, dist/textures -Destination ci
+          if (-not (Test-Path ci/SKSE/Plugins/BurnItWithFire.ini)) { "INI MISSING" | Out-File ci/status.txt; exit 1 }
           Copy-Item LICENSE, NOTICE.md, THIRD_PARTY_NOTICES.md, CommonLibSSE-NG-EXCEPTIONS.md -Destination ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SpiderPack
+          name: BurnItWithFire
           path: ci
       - name: Publish to ci-out branch
         if: always()

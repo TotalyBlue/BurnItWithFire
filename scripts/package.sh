@@ -7,7 +7,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 git -C "$repo" fetch -q origin ci-out
 git -C "$repo" archive origin/ci-out SKSE LICENSE NOTICE.md THIRD_PARTY_NOTICES.md CommonLibSSE-NG-EXCEPTIONS.md | tar -x -C "$tmp"
-for f in SKSE/Plugins/SpiderPack.dll SKSE/Plugins/SpiderPack.ini; do
+for f in SKSE/Plugins/BurnItWithFire.dll SKSE/Plugins/BurnItWithFire.ini; do
   [ -f "$tmp/$f" ] || { echo "MISSING $f - not packaging" >&2; exit 1; }
 done
 rm -f "$out"

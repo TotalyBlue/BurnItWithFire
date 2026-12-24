@@ -27,14 +27,14 @@ namespace Host
 		if (g_own) {
 			logger::info("Host: on its own");
 		} else {
-			logger::error("Host: could not hook the game - SpiderPack stays inactive");
+			logger::error("Host: could not hook the game - Burn It With Fire stays inactive");
 		}
 		return g_own;
 	}
 
 	bool        Alone() { return g_own; }
 	bool        Connected() { return g_shared || g_own; }
-	const char* Mode() { return g_shared ? "Together with FluidMotionNPC" : g_own ? "On its own" : "Inactive, see SpiderPack.log"; }
+	const char* Mode() { return g_shared ? "Active (FluidMotionNPC)" : g_own ? "Active (standalone)" : "Inactive, see log"; }
 	bool        Enabled() { return Connected(); }
 	bool        Traversing(RE::FormID a_id) { return g_shared && g_api.IsTraversing(a_id); }
 

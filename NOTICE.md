@@ -1,6 +1,6 @@
 # NOTICE
 
-SpiderPack is a modified version of **FluidMotionSpiders** by tonycubed2 (https://github.com/Tonycubed2/FluidMotionSpiders),
+Burn It With Fire (called SpiderPack during development) is a modified version of **FluidMotionSpiders** by tonycubed2 (https://github.com/Tonycubed2/FluidMotionSpiders),
 GPL-3.0. Changed December 2026:
 
 - Added lurking on ceilings (`src/SpiderLurk.*`), its settings, and tests.

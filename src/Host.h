@@ -1,7 +1,7 @@
 #pragma once
 
-// What drives SpiderPack. With FluidMotionNPC installed the two share the same spiders through its public API; without it
-// SpiderPack uses its own hooks.
+// What drives Burn It With Fire. With FluidMotionNPC installed the two share the same spiders through its public API; without it
+// Burn It With Fire uses its own hooks.
 namespace Host
 {
 	bool        Connect(void (*a_frame)(float), void (*a_post)(RE::Actor*, int));

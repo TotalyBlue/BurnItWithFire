@@ -8,7 +8,7 @@ namespace SpiderSilk
 
 	namespace
 	{
-		constexpr const char* kModel = "SpiderPack\\silk.nif";
+		constexpr const char* kModel = "BurnItWithFire\\silk.nif";
 		constexpr float       kLength = 1024.0f;  // of the strand in the model, along its +Z
 		std::unordered_map<RE::FormID, RE::NiPointer<RE::BSTempEffectParticle>> g_silk;
 	}
@@ -16,12 +16,12 @@ namespace SpiderSilk
 	bool Available()
 	{
 		static const bool there = [] {
-			RE::BSResourceNiBinaryStream model("meshes\\SpiderPack\\silk.nif"), texture("textures\\SpiderPack\\silk.dds");
+			RE::BSResourceNiBinaryStream model("meshes\\BurnItWithFire\\silk.nif"), texture("textures\\BurnItWithFire\\silk.dds");
 			const bool ok = model.good() && texture.good();
 			if (ok) {
 				logger::info("SILK thread model found");
 			} else {
-				logger::warn("SILK thread model {} or texture {}: spiders will not hang from threads. The files are in SpiderPack's meshes and textures folders; the mod manager did not pass them on",
+				logger::warn("SILK thread model {} or texture {}: spiders will not hang from threads. The files are in Burn It With Fire's meshes and textures folders; the mod manager did not pass them on",
 					model.good() ? "found" : "MISSING", texture.good() ? "found" : "MISSING");
 			}
 			return ok;
