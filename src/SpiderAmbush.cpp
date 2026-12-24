@@ -158,8 +158,10 @@ namespace SpiderAmbush
 			if (s.t < 0.3f || ((!up || !legs) && s.t < 2.0f)) {
 				return true;
 			}
-			const auto& cfg = Config::Get().ambush;
-			if (!up || !legs || !SpiderClimb::Emerge(a, s.plan.start, s.plan.path, s.plan.landing, cfg.speed)) {
+			// Giants come out no faster than they run the walls.
+			const auto& fight = Config::Get().fight;
+			const float own = Config::Get().ambush.speed, speed = SpiderLegs::RaceMatches(a->GetRace(), fight.rushRaces) ? (std::min)(own, fight.rushSpeed) : own;
+			if (!up || !legs || !SpiderClimb::Emerge(a, s.plan.start, s.plan.path, s.plan.landing, speed)) {
 				if (Log()) {
 					logger::info("AMBUSH {:08X} can't crawl (awake {}, legs {}): falls", s.id, up, legs);
 				}

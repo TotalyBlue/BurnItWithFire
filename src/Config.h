@@ -113,7 +113,7 @@ namespace Config
 		bool                     enabled = true;
 		std::vector<std::string> races;       // which spiders this is about
 		std::vector<std::string> rushRaces;   // these rush over walls and ceilings
-		float                    rushSpeed = 420.0f;
+		float                    rushSpeed = 330.0f;
 		float                    rushWeave = 35.0f;   // degrees left and right of its line
 		float                    rushEvery = 4.0f;    // seconds on the ground between rushes
 		float                    rushMax = 14.0f;     // longest time on the walls per rush
