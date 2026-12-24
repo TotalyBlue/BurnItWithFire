@@ -118,6 +118,11 @@ namespace Config
 			lu.idle = ini.GetBoolValue("Lurk", "bIdle", lu.idle);
 			luf("fIdlePause", lu.idlePause);
 			luf("fDangle", lu.dangle);
+			luf("fWebs", lu.webShare);
+			lu.webs = SplitList(ini.GetValue("Lurk", "sWebs", "spiderweb,cobweb"));
+			for (auto& w : lu.webs) {
+				std::ranges::transform(w, w.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+			}
 			lu.dangleMax = static_cast<int>(ini.GetLongValue("Lurk", "iDangleMax", lu.dangleMax));
 			luf("fWallShare", lu.wallShare);
 			lu.flee = ini.GetBoolValue("Lurk", "bFlee", lu.flee);
@@ -148,6 +153,7 @@ namespace Config
 			auto  ff = [&](const char* a_key, float& a_v) { a_v = static_cast<float>(ini.GetDoubleValue("Fight", a_key, a_v)); };
 			f.enabled = ini.GetBoolValue("Fight", "bEnabled", f.enabled);
 			f.races = SplitList(ini.GetValue("Fight", "sRaces", "Frostbite"));
+			f.squeeze = ini.GetBoolValue("Fight", "bSqueeze", f.squeeze);
 			f.noLeapRaces = SplitList(ini.GetValue("Fight", "sNoLeapRaces", "Giant"));
 			f.rushRaces = SplitList(ini.GetValue("Fight", "sRushRaces", "Giant"));
 			ff("fRushSpeed", f.rushSpeed);

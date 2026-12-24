@@ -6,6 +6,8 @@
 #include "SpiderFlank.h"
 #include "SpiderLegs.h"
 #include "SpiderPath.h"
+#include "SpiderSqueeze.h"
+#include "SpiderWebs.h"
 
 namespace SpiderLurk
 {
@@ -87,7 +89,7 @@ namespace SpiderLurk
 		bool OurKind(RE::Actor* a, RE::PlayerCharacter* a_player)
 		{
 			const auto& cfg = Config::Get().lurk;
-			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || SpiderAmbush::Busy(a->GetFormID()) || SpiderFlank::Busy(a->GetFormID())) {
+			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || SpiderAmbush::Busy(a->GetFormID()) || SpiderFlank::Busy(a->GetFormID()) || SpiderSqueeze::Busy(a->GetFormID())) {
 				return false;
 			}
 			if (!Matches(a->GetRace(), cfg.races) || Matches(a->GetRace(), cfg.excludeRaces)) {
@@ -400,7 +402,7 @@ namespace SpiderLurk
 						if (n.n.z > 0.35f || up < low || up > top || crowded(n.p) || side(n.p) < 350.0f) {
 							return 1e9f;
 						}
-						return 0.4f * std::fabs(up - mid) + 0.25f * n.g + ((n.n.z < -0.6f) == wall ? 250.0f : 0.0f);
+						return 0.4f * std::fabs(up - mid) + 0.25f * n.g + ((n.n.z < -0.6f) == wall ? 250.0f : 0.0f) + 160.0f * (1.0f - SpiderWebs::Near(n.p));
 					};
 				}
 			} else {
@@ -429,12 +431,16 @@ namespace SpiderLurk
 					const bool  bolt = a_want == Want::kBolt;
 					const float want = bolt ? 280.0f + 200.0f * Roll() : knows ? 60.0f + 160.0f * Roll() : 80.0f + 470.0f * Roll() * Roll();
 					const float ang = 2.0f * kPi * Roll();
-					const V3    to = from + (OnSurface(V3{ std::sin(ang), std::cos(ang), Roll() - 0.5f }, l.normal)) * want;
+					V3          to = from + (OnSurface(V3{ std::sin(ang), std::cos(ang), Roll() - 0.5f }, l.normal)) * want;
+					bool        web = false;
+					if (!knows && !bolt && Roll() * 100.0f < cfg.webShare) {
+						web = SpiderWebs::Pick(from, 750.0f, Roll(), to);  // off to one of the cobwebs
+					}
 					const float keep = knows && side(from) < cfg.stalkRange && !bolt ? stop - 60.0f : 0.0f;  // don't wander onto the player
-					q.maxLength = want * 1.6f;
-					q.maxNodes = 160;
+					q.maxLength = web ? 1300.0f : want * 1.6f;
+					q.maxNodes = web ? 300 : 160;
 					q.toward = [to](const SpiderPath::Node& n) { return (n.p - to).Length(); };
-					q.score = [=](const SpiderPath::Node& n) { return place(n) && side(n.p) > keep && (n.p - from).Length() > want * 0.4f ? (n.p - to).Length() : 1e9f; };
+					q.score = [=](const SpiderPath::Node& n) { return place(n) && side(n.p) > keep && (n.p - from).Length() > (web ? 60.0f : want * 0.4f) ? (n.p - to).Length() : 1e9f; };
 					q.good = 50.0f;
 				}
 			}

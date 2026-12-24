@@ -87,6 +87,8 @@ namespace Config
 		bool  idle = true;           // hanging spiders shuffle about now and then
 		float dangle = 40.0f;        // % of idle moves that are hanging from a thread instead
 		int   dangleMax = 3;         // at once
+		std::vector<std::string> webs;  // parts of model paths that are cobwebs, lower case
+		float webShare = 65.0f;         // % of idle moves that go to one of them
 		float idlePause = 6.0f;
 		float wallShare = 40.0f;     // percent that would rather hang on a wall than on the ceiling
 		bool  flee = true;           // hurt on the floor: run up a wall
@@ -116,6 +118,7 @@ namespace Config
 		float                    rushEvery = 4.0f;    // seconds on the ground between rushes
 		float                    rushMax = 14.0f;     // longest time on the walls per rush
 		float                    leapRange = 700.0f;  // jumps at its target from this far (sideways)
+		bool                     squeeze = true;        // big spiders make themselves small in tunnels
 		std::vector<std::string> noLeapRaces;           // these never leap, off a wall or off the floor
 		float                    pounceEvery = 6.0f;  // on the ground: average seconds between leaping bites, 0 = off
 		float                    pounceMin = 230.0f;  // from this far

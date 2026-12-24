@@ -27,6 +27,7 @@ namespace SpiderPath
 		float floorLength = 0.0f;  // how far it may walk on the floor first (0 = never touch the floor)
 		float good = -1e9f;        // stop looking once something scores below this
 		std::function<bool(const V3&)>                                          allow;   // optional: places it may pass through
+		bool                                                                    walk = false;  // ground only, any slope it can walk
 		std::function<bool(const Raycast::Caster&, const Node&)>                pass;    // optional: the same with one ray
 		std::function<float(const V3&)>                                         cost;    // optional: how dear a place is, 1 = normal
 		std::function<float(const Node&)>                                       toward;  // estimate of what is left, guides the search
@@ -43,7 +44,9 @@ namespace SpiderPath
 		std::vector<SpiderClimb::Way> Path() const;  // without the start
 		V3   landing{};
 		Node Best() const { return nodes[best]; }
+		float BestScore() const { return bestScore; }
 		int  Rays() const { return rays; }
+		const std::vector<Node>& All() const { return nodes; }  // for tests
 		int  Nodes() const { return static_cast<int>(nodes.size()); }
 
 	private:
@@ -51,6 +54,7 @@ namespace SpiderPath
 		std::uint64_t Key(const V3& p, const V3& n) const;
 
 		Query                         q;
+		bool                          asked = false, roofed = false;  // is there anything over the start
 		std::vector<Node>             nodes;
 		std::vector<std::pair<float, int>> open;  // heap
 		std::unordered_set<std::uint64_t>  seen;

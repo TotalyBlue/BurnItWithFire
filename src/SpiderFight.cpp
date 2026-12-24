@@ -364,8 +364,8 @@ namespace SpiderFight
 					Rest(s, cfg.rushEvery);  // fell, got stuck, was knocked off
 					return true;
 				}
-				if (!t && s.adopted && SpiderClimb::Creeping(s.id)) {
-					return true;
+				if (!t && s.adopted && (state == SpiderClimb::Perch::kMoving || s.upT < 8.0f)) {
+					return true;  // just out of its hole: it has not picked anyone yet
 				}
 				if (!t) {
 					LetGo(s, a, "target gone");

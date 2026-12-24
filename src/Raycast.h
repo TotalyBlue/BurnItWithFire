@@ -42,6 +42,7 @@ namespace Raycast
 	{
 		RE::bhkWorld* world = nullptr;
 		std::uint32_t filter = 0;
+		bool          indoors = false;
 		mutable int   used = 0;
 
 		bool Init(RE::Actor* a_actor)
@@ -51,6 +52,7 @@ namespace Raycast
 			if (!world) {
 				return false;
 			}
+			indoors = cell->IsInteriorCell();
 			RE::CFilter f{};
 			a_actor->GetCollisionFilterInfo(f);
 			filter = (f.filter & 0xFFFF0000) | static_cast<std::uint32_t>(RE::COL_LAYER::kCharController);

@@ -6,6 +6,7 @@
 #include "Raycast.h"
 #include "SpiderLegs.h"
 #include "SpiderSilk.h"
+#include "SpiderSqueeze.h"
 
 namespace SpiderClimb
 {
@@ -53,6 +54,10 @@ namespace SpiderClimb
 			V3                 leapFrom{}, leapTo{}, leapN{};
 			float              leapT = 0.0f, leapTime = 0.5f, hop = 0.0f;
 			bool               paused = false;
+			V3                 inA{}, inN{ 0, 0, 1 };  // last place that was surely inside the room
+			bool               inOk = false, roofed = false;
+			int                outside = 0;
+			float              insideT = 0.0f;
 			bool               silk = false;     // on a thread under the ceiling
 			V3                 silkTop{}, silkPos{}, silkFwd{};  // where the thread holds, where the actor is, heading on the ceiling
 			float              silkT = 0.0f, silkZ = 0.0f, silkV = 0.0f, silkDepth = 0.0f, silkHold = 0.0f, silkOff = 0.0f, silkTip = 0.0f;
@@ -282,6 +287,16 @@ namespace SpiderClimb
 			if (a && c.perch && c.n.z < 0.75f && !a->IsDead() && !a->Is3DLoaded()) {
 				a->SetPosition(c.landing, true);  // unloaded while hanging: leave it on the floor
 			}
+			// Letting go behind a wall would leave it there for good.
+			if (Raycast::Caster r; a && c.inOk && !c.leaping && c.path.empty() && !a->IsDead() && !a->IsInKillMove() && a->Is3DLoaded() && r.Init(a) && r.indoors) {
+				Raycast::Hit over;
+				const V3     eye = c.A + c.nT * (6.0f * c.scale);
+				const bool   hit = r.CastSolid(eye, eye + c.nT * 5000.0f, over);
+				if (hit ? !Raycast::IsActorRef(over.ref) && over.normal.Dot(c.nT) > 0.2f : c.nT.z < 0.5f || c.roofed) {
+					a->SetPosition(c.inA + V3{ 0, 0, 4.0f }, true);
+					c.n = c.inN;
+				}
+			}
 			if (a && c.n.z < 0.75f && !a->IsDead() && !a->IsInKillMove()) {
 				g_grace.push_back({ c.id, g_time + 2.5f });
 				ReleaseController(a, true);
@@ -307,7 +322,16 @@ namespace SpiderClimb
 
 		void Drive(RE::Actor* a, Crawler& c)
 		{
-			const V3 pos = c.silk ? c.silkPos : c.Av + c.n * c.offset;
+			float off = c.offset;
+			if (Raycast::Caster r; !c.silk && !c.leaping && off > 8.0f && r.Init(a)) {
+				// Under a low ledge there is less room than that: never into the rock on the other side.
+				Raycast::Hit h;
+				const V3     from = c.Av + c.n * 5.0f;
+				if (r.CastSolid(from, from + c.n * (off + 6.0f), h) && !Raycast::IsActorRef(h.ref)) {
+					off = (std::max)((h.point - from).Length() - 3.0f, 0.0f);
+				}
+			}
+			const V3 pos = c.silk ? c.silkPos : c.Av + c.n * off;
 			if (!std::isfinite(pos.x + pos.y + pos.z)) {
 				logger::error("CLIMB {:08X} '{}' bad position, skipped", c.id, c.name);
 				return;  // never hand this to the physics engine
@@ -705,6 +729,31 @@ namespace SpiderClimb
 			if (c.silk) {
 				return SilkOn(c, a, dt);
 			}
+			// Steering by itself (not on a path that was checked beforehand) it could slip behind a wall where something leans on
+			// it. Then what lies above it shows its back, or there is nothing at all. Back to where it was fine, and let go.
+			if (c.path.empty() && r.indoors && !c.hung && (c.insideT -= dt) <= 0.0f) {
+				c.insideT = 0.12f;
+				Raycast::Hit over;
+				const V3     eye = c.A + c.nT * (6.0f * sc);
+				const bool   hit = r.CastSolid(eye, eye + c.nT * 5000.0f, over);
+				const bool   in = hit ? Raycast::IsActorRef(over.ref) || over.normal.Dot(c.nT) < 0.2f : c.nT.z > 0.5f && !c.roofed;
+				if (in) {
+					c.roofed = c.roofed || (hit && c.nT.z > 0.5f);
+					c.outside = 0;
+					c.inOk = true;
+					c.inA = c.A;
+					c.inN = c.nT;
+				} else if (++c.outside >= 2 && c.inOk) {
+					logger::info("CLIMB {:08X} '{}' got behind a wall: put back", c.id, c.name);
+					c.A = c.Av = c.inA;
+					c.n = c.nT = c.inN;
+					c.fwd = OnPlane(c.fwd, c.n, c.fwd);
+					c.offset = cfg.stand * sc * Hor(c.n) + Config::Get().lurk.ceilStand * sc * (std::max)(0.0f, -c.n.z);
+					Drive(a, c);
+					End(c, a, "outside");
+					return false;
+				}
+			}
 			if (!c.path.empty() && !c.descending) {
 				Follow(c, r, dt);
 				Drive(a, c);
@@ -987,7 +1036,7 @@ namespace SpiderClimb
 					continue;
 				}
 				const RE::FormID id = a->GetFormID();
-				if (FindC(id) || !SpiderLegs::Has(id)) {
+				if (FindC(id) || !SpiderLegs::Has(id) || SpiderSqueeze::Busy(id) || SpiderSqueeze::Handles(a, 1.5f)) {
 					continue;
 				}
 				if (auto it = g_cool.find(id); it != g_cool.end() && a_now < it->second) {
@@ -1022,7 +1071,7 @@ namespace SpiderClimb
 					continue;
 				}
 				const bool high = d.z >= cfg.minRise && d3 < cfg.engage;
-				const bool stuck = a_now - memo.bestT > cfg.stuckSec && d3 < cfg.engage && dh > cfg.stopDist * 1.5f && !Host::Traversing(id);
+				const bool stuck = a_now - memo.bestT > cfg.stuckSec && d3 < cfg.engage && dh > cfg.stopDist * 1.5f && !Host::Traversing(id) && !SpiderSqueeze::Handles(a, 0.0f);
 				// v4: a target high up right above it counts too (it used to need some sideways distance)
 				if ((high || stuck || off) && d3 > cfg.stopDist * 1.2f && (dh > cfg.stopDist * 0.8f || high)) {
 					if (cfg.log) {

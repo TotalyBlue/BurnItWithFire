@@ -40,7 +40,7 @@ enum class COL_LAYER{kUnidentified,kStatic,kTrees,kTrigger,kNonCollidable,kCloud
 inline const char* CollisionLayerToString(COL_LAYER){return"";}
 struct TESModel{const char*m="";const char*GetModel()const{return m;}};
 struct TESBoundObject{FormID fid=0;FormID GetFormID()const{return fid;}FormType t=FormType::Static;TESModel m;bool Is(FormType f)const{return f==t;}template<class T>T*As(){return&m;}};
-struct TESObjectREFR{TESBoundObject*base=nullptr;NiPoint3 at;NiPoint3 GetPosition()const{return at;}bool actor=false;TESBoundObject*GetBaseObject()const{return base;}bool Is(FormType)const{return actor;}};
+struct TESObjectREFR{TESBoundObject*base=nullptr;struct B3{struct{NiPoint3 center;float radius=0;}worldBound;};B3*Get3D()const{return nullptr;}bool Is3DLoaded()const{return true;}NiPoint3 at;NiPoint3 GetPosition()const{return at;}bool actor=false;TESBoundObject*GetBaseObject()const{return base;}bool Is(FormType)const{return actor;}};
 struct hkpCollidable{COL_LAYER l;TESObjectREFR*r;COL_LAYER GetCollisionLayer()const{return l;}};
 struct TESHavokUtilities{static TESObjectREFR*FindCollidableRef(const hkpCollidable&c){return c.r;}};
 struct CFilter{std::uint32_t filter=0;};
@@ -65,10 +65,11 @@ struct ActorValueOwner{float hp=100,ag=1;float GetActorValue(ActorValue v){retur
 struct Actor;struct ActorHandle{Actor*p=nullptr;NiPointer<Actor>get()const{return{p};}};
 struct Actor:TESObjectREFR{FormID id=0;NiPoint3 pos;struct{NiPoint3 angle;}data;bool dead=false,combat=false,loaded=true,mate=false;TESObjectCELL*cell=nullptr;NiAVObject node;bhkCharacterController cc;ActorState st;ActorValueOwner av;TESRace race;ActorHandle target;int started=0;float vz=0;
  struct RT{ActorHandle currentCombatTarget;};RT GetActorRuntimeData(){return{target};}
- FormID GetFormID()const{return id;}const char*GetName()const{return"Frostbite Spider";}NiPoint3 GetPosition()const{return pos;}void SetPosition(const NiPoint3&p,bool){pos=p;}void SetHeading(float y){data.angle.z=y;}
+ FormID GetFormID()const{return id;}const char*GetName()const{return"Frostbite Spider";}NiPoint3 GetPosition()const{return pos;}void SetPosition(const NiPoint3&p,bool){pos=p;}void SetHeading(float y){data.angle.z=y;}struct RR{unsigned short refScale=100;}rr;RR&GetReferenceRuntimeData(){return rr;}float full=0;void SetScale(float s){if(full<=0)full=node.world.scale;node.world.scale=full*s;}
  bool IsDead()const{return dead;}bool Is3DLoaded()const{return loaded;}bool IsInRagdollState()const{return false;}TESObjectREFR*bed=nullptr;NiPointer<TESObjectREFR>bedp;struct BedH{TESObjectREFR*p;NiPointer<TESObjectREFR>get()const{return{p};}};BedH GetOccupiedFurniture()const{return{bed};}TESBoundObject*GetActorBase()const{return nullptr;}int events=0;bool NotifyAnimationGraph(const char*){++events;return true;}void StopInteractingQuick(bool){st.s=SIT_SLEEP_STATE::kNormal;bed=nullptr;}bool kill=false;bool IsInKillMove()const{return kill;}bool IsInCombat()const{return combat;}bool IsPlayerTeammate()const{return mate;}bool IsCommandedActor()const{return false;}bool IsHostileToActor(Actor*){return true;}int notice=50;int RequestDetectionLevel(Actor*){return notice;}
  NiAVObject*Get3D(bool){return&node;}bhkCharacterController*GetCharController(){return&cc;}ActorState*AsActorState(){return&st;}ActorValueOwner*AsActorValueOwner(){return&av;}TESObjectCELL*GetParentCell(){return cell;}void GetCollisionFilterInfo(CFilter&){}
  float GetHeight()const{return 128;}float GetBoundRadius()const{return 30;}ActorHandle GetHandle(){return{this};}TESRace*GetRace(){return&race;}bool StartCombat(Actor*t){combat=true;target={t};++started;return true;}};
+struct BSContainer{enum class ForEachResult{kContinue};};struct TES{static TES*GetSingleton(){return nullptr;}template<class F>void ForEachReferenceInRange(TESObjectREFR*,float,F){}};
 struct NiCamera:NiAVObject{struct{float fLeft=-1,fRight=1.0f,fTop=.5625f,fBottom=-.5f;}f;struct D{decltype(f)&viewFrustum;};D GetRuntimeData2(){return{f};}};struct Main{static inline NiCamera*cam=nullptr;static NiCamera*WorldRootCamera(){return cam;}};
 struct PlayerCharacter:Actor{static inline PlayerCharacter*s=nullptr;static PlayerCharacter*GetSingleton(){return s;}};
 struct ProcessLists{std::vector<ActorHandle> highActorHandles;static inline ProcessLists*s=nullptr;static ProcessLists*GetSingleton(){return s;}};
