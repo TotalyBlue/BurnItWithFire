@@ -1,4 +1,5 @@
 #include "SpiderClimb.h"
+#include "SpiderBrood.h"
 #include "SpiderAttack.h"
 #include "AnimMath.h"
 #include "Config.h"
@@ -1040,7 +1041,7 @@ namespace SpiderClimb
 					continue;
 				}
 				const RE::FormID id = a->GetFormID();
-				if (FindC(id) || !SpiderLegs::Has(id) || SpiderSqueeze::Busy(id) || SpiderSqueeze::Handles(a, 1.5f) ||
+				if (FindC(id) || !SpiderLegs::Has(id) || SpiderBrood::IsYoung(id) || SpiderSqueeze::Busy(id) || SpiderSqueeze::Handles(a, 1.5f) ||
 					(!Config::Get().fight.giantsClimb && SpiderLegs::RaceMatches(a->GetRace(), Config::Get().fight.rushRaces))) {
 					continue;
 				}

@@ -6,6 +6,7 @@
 #include "SpiderAmbush.h"
 #include "SpiderClimb.h"
 #include "SpiderLegs.h"
+#include "SpiderTrees.h"
 
 namespace SpiderBrood
 {
@@ -13,7 +14,7 @@ namespace SpiderBrood
 
 	namespace
 	{
-		constexpr std::uint32_t kRecord = 'BROD', kVersion = 1, kId = 'SPDP';
+		constexpr std::uint32_t kRecord = 'BROD', kVersion = 2, kId = 'SPDP';
 		constexpr RE::FormID    kPlain = 0x23AAA, kSnow = 0x23AAC;  // the game's own small frostbite spiders
 		constexpr RE::FormID    kIntro = 0x109C1D, kCaged = 0x8E4FC;  // Helgen keep, and the one in a cage
 		constexpr float         kAgain = 10.0f;  // days until a spider that is back may have young again
@@ -23,6 +24,7 @@ namespace SpiderBrood
 			RE::FormID id = 0, mother = 0;
 			float      gone = 0, checkT = 0;  // not saved
 			bool       dead = false;
+			bool       guest = false;  // a grown spider in the woods, not a young one
 			RE::FormID caller = 0;
 			float      grown = 1.0f, size = 0.0f;  // called ones grow in a moment
 		};
@@ -48,7 +50,7 @@ namespace SpiderBrood
 		bool Grown(RE::Actor* a, RE::PlayerCharacter* a_player)
 		{
 			const auto& cfg = Config::Get();
-			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || !SpiderLegs::RaceMatches(a->GetRace(), cfg.fight.races) || IsYoung(a->GetFormID()) || a->IsPlayerTeammate() ||
+			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || !SpiderLegs::RaceMatches(a->GetRace(), cfg.fight.races) || IsYoung(a->GetFormID()) || IsGuest(a->GetFormID()) || a->IsPlayerTeammate() ||
 				a->IsCommandedActor() || !a->IsHostileToActor(a_player) || a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kAggression) < 1.0f) {
 				return false;
 			}
@@ -98,6 +100,15 @@ namespace SpiderBrood
 			return false;
 		}
 
+		// Leaves everyone alone until it is hurt.
+		void Calm(RE::Actor* a)
+		{
+			auto* av = a->AsActorValueOwner();
+			if (!a->IsInCombat() && Config::Get().trees.calm && av->GetBaseActorValue(RE::ActorValue::kAggression) > 0.0f) {
+				av->SetBaseActorValue(RE::ActorValue::kAggression, 0.0f);
+			}
+		}
+
 		// Tiny, and one hit is enough. Checked again now and then: other mods may level them.
 		void Weaken(RE::Actor* a)
 		{
@@ -109,6 +120,16 @@ namespace SpiderBrood
 				if (over > 0.5f) {
 					av->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, RE::ActorValue::kHealth, -over);
 				}
+			}
+			// No magicka, no poison spit: that is a spell all of their race have.
+			if (av->GetBaseActorValue(RE::ActorValue::kMagicka) > 0.5f || av->GetActorValue(RE::ActorValue::kMagicka) > 0.5f) {
+				av->SetBaseActorValue(RE::ActorValue::kMagicka, 0.0f);
+				if (const float over = av->GetActorValue(RE::ActorValue::kMagicka); over > 0.5f) {
+					av->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, RE::ActorValue::kMagicka, -over);
+				}
+			}
+			if (std::fabs(av->GetBaseActorValue(RE::ActorValue::kSpeedMult) - 100.0f * cfg.speed) > 0.5f) {
+				av->SetBaseActorValue(RE::ActorValue::kSpeedMult, 100.0f * cfg.speed);
 			}
 			if (std::fabs(av->GetBaseActorValue(RE::ActorValue::kAttackDamageMult) - cfg.damage) > 0.01f) {
 				av->SetBaseActorValue(RE::ActorValue::kAttackDamageMult, cfg.damage);
@@ -128,7 +149,7 @@ namespace SpiderBrood
 			return RE::TESForm::LookupByID<RE::TESNPC>(white ? kSnow : kPlain);
 		}
 
-		RE::Actor* Place(RE::TESObjectREFR* a_near, RE::TESBoundObject* a_base, const V3& a_at, RE::FormID a_mother)
+		RE::Actor* Place(RE::TESObjectREFR* a_near, RE::TESBoundObject* a_base, const V3& a_at, RE::FormID a_mother, bool a_guest = false)
 		{
 			auto  ref = a_base ? a_near->PlaceObjectAtMe(a_base, false) : RE::NiPointer<RE::TESObjectREFR>{};
 			auto* a = ref ? ref->As<RE::Actor>() : nullptr;
@@ -137,6 +158,12 @@ namespace SpiderBrood
 			}
 			a->SetPosition(a_at, true);
 			a->SetHeading(2.0f * kPi * Roll());
+			if (a_guest) {
+				Calm(a);
+				g_young.push_back({ a->GetFormID() });
+				g_young.back().guest = true;
+				return a;
+			}
 			const float size = Config::Get().young.size * (0.85f + 0.3f * Roll());
 			a->SetScale(size);
 			Weaken(a);
@@ -188,7 +215,54 @@ namespace SpiderBrood
 			}
 		}
 
-		// Now and then a few of them live under a pine in the forests around Falkreath, far enough away not to be seen coming.
+		// They come all at once: when one of them, or their mother, is after someone, so are the others nearby.
+		void Pack()
+		{
+			struct Hunt
+			{
+				V3                        at;
+				RE::NiPointer<RE::Actor> target;
+			};
+			std::vector<Hunt>       hunts;
+			std::vector<RE::Actor*> idle;
+			std::vector<RE::FormID> asked;
+			const auto              look = [&](RE::FormID a_id, bool a_young) {
+				auto* a = a_id ? RE::TESForm::LookupByID<RE::Actor>(a_id) : nullptr;
+				if (!a || a->IsDead() || !a->Is3DLoaded()) {
+					return;
+				}
+				if (a->IsInCombat()) {
+					if (auto t = a->GetActorRuntimeData().currentCombatTarget.get(); t && !t->IsDead()) {
+						hunts.push_back({ a->GetPosition(), t });
+					}
+				} else if (a_young) {
+					idle.push_back(a);
+				}
+			};
+			for (const auto& y : g_young) {
+				if (y.dead || y.guest) {
+					continue;
+				}
+				look(y.id, true);
+				for (const auto m : { y.mother, y.caller }) {
+					if (m && std::ranges::find(asked, m) == asked.end()) {
+						asked.push_back(m);
+						look(m, false);
+					}
+				}
+			}
+			for (auto* a : idle) {
+				for (const auto& h : hunts) {
+					if ((h.at - a->GetPosition()).Length() < 1200.0f && a->IsHostileToActor(h.target.get())) {
+						a->StartCombat(h.target.get());
+						break;
+					}
+				}
+			}
+		}
+
+		// The forests around Falkreath, far enough away not to be seen coming: very rarely a grown spider that sits in a pine (it
+		// is put at the foot of it and SpiderTrees does the rest), and if wanted a few young ones under one.
 		void Wild(RE::PlayerCharacter* a_player)
 		{
 			static V3    last{};
@@ -198,13 +272,16 @@ namespace SpiderBrood
 			auto*        cell = a_player->GetParentCell();
 			auto*        world = a_player->GetWorldspace();
 			auto*        tes = RE::TES::GetSingleton();
-			if (cfg.wild <= 0.0f || cell->IsInteriorCell() || !world || world->GetFormID() != 0x3C || !tes || pp.x < -92000.0f || pp.x > 46500.0f || pp.y < -108000.0f || pp.y > -42000.0f ||
+			const float  lone = Config::Get().trees.enabled ? Config::Get().trees.falkreath : 0.0f;
+			if (cfg.wild + lone <= 0.0f || cell->IsInteriorCell() || !world || world->GetFormID() != 0x3C || !tes || pp.x < -92000.0f || pp.x > 46500.0f || pp.y < -108000.0f || pp.y > -42000.0f ||
 				std::hypot(pp.x - last.x, pp.y - last.y) < 1800.0f) {
 				return;
 			}
 			last = pp;
 			const float today = Today();
-			if (Roll() * 100.0f >= cfg.wild || (today >= when && today - when < 0.17f) || a_player->IsInCombat() || Alive() + 4 > cfg.most) {
+			const float dice = Roll() * 100.0f;
+			const bool  alone = dice < lone;
+			if (dice >= lone + cfg.wild || (today >= when && today - when < 0.17f) || a_player->IsInCombat() || (!alone && Alive() + 4 > cfg.most)) {
 				return;
 			}
 			for (const auto* l = a_player->GetCurrentLocation(); l; l = l->parentLoc) {
@@ -247,6 +324,18 @@ namespace SpiderBrood
 				if (!free || !Spot(r, at + V3{ 70.0f, 0, 20.0f }, 1.0f, a_player, spot)) {
 					continue;
 				}
+				if (alone) {
+					SpiderTrees::Tree trunk;
+					if (!SpiderTrees::Measure(r, pine, trunk)) {
+						continue;
+					}
+					when = today;
+					const bool ok = Place(pine, RE::TESForm::LookupByID<RE::TESNPC>(kPlain), spot, 0, true) != nullptr;
+					if (Log()) {
+						logger::info("YOUNG {} grown spider at a pine near Falkreath, {:.0f} away", ok ? "one" : "could not place a", (at - pp).Length());
+					}
+					return;
+				}
 				auto*     dh = RE::TESDataHandler::GetSingleton();
 				auto*     own = dh ? dh->LookupForm<RE::TESNPC>(0x801, "SpiderPack.esp") : nullptr;
 				const int n = 2 + static_cast<int>(Roll() * 3.0f);
@@ -280,7 +369,7 @@ namespace SpiderBrood
 				}
 				if (!y.dead && (y.checkT -= dt) <= 0.0f) {
 					y.checkT = 2.0f;
-					Weaken(a);
+					y.guest ? Calm(a) : Weaken(a);
 				}
 				return true;
 			}
@@ -314,6 +403,7 @@ namespace SpiderBrood
 			for (const auto& y : g_young) {
 				s->WriteRecordData(y.id);
 				s->WriteRecordData(y.mother);
+				s->WriteRecordData(static_cast<std::uint8_t>(y.guest));
 			}
 		}
 
@@ -327,7 +417,7 @@ namespace SpiderBrood
 		{
 			std::uint32_t type = 0, version = 0, length = 0;
 			while (s->GetNextRecordInfo(type, version, length)) {
-				if (type != kRecord || version != kVersion) {
+				if (type != kRecord || version < 1 || version > kVersion) {
 					continue;
 				}
 				std::uint32_t n = 0;
@@ -351,15 +441,20 @@ namespace SpiderBrood
 					if (!s->ReadRecordData(id) || !s->ReadRecordData(mother)) {
 						return;
 					}
+					std::uint8_t guest = 0;
+					if (version > 1) {
+						s->ReadRecordData(guest);
+					}
 					if (s->ResolveFormID(id, a)) {
 						g_young.push_back({ a, s->ResolveFormID(mother, b) ? b : 0 });
+						g_young.back().guest = guest != 0;
 					}
 				}
 			}
 		}
 	}
 
-	int Alive() { return static_cast<int>(std::ranges::count_if(g_young, [](const Young& y) { return !y.dead; })); }
+	int Alive() { return static_cast<int>(std::ranges::count_if(g_young, [](const Young& y) { return !y.dead && !y.guest; })); }
 	int CalledBy(RE::FormID a_giant)
 	{
 		return static_cast<int>(std::ranges::count_if(g_young, [&](const Young& y) { return !y.dead && y.caller == a_giant; }));
@@ -382,7 +477,16 @@ namespace SpiderBrood
 		return true;
 	}
 
-	bool IsYoung(RE::FormID a_id) { return std::ranges::find(g_young, a_id, &Young::id) != g_young.end(); }
+	bool IsYoung(RE::FormID a_id)
+	{
+		const auto it = std::ranges::find(g_young, a_id, &Young::id);
+		return it != g_young.end() && !it->guest;
+	}
+	bool IsGuest(RE::FormID a_id)
+	{
+		const auto it = std::ranges::find(g_young, a_id, &Young::id);
+		return it != g_young.end() && it->guest;
+	}
 
 	void Listen()
 	{
@@ -408,6 +512,7 @@ namespace SpiderBrood
 			g_scanT = g_time;
 			Scan(player);
 			Wild(player);
+			Pack();
 		}
 	}
 

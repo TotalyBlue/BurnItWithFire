@@ -87,14 +87,17 @@ namespace Settings
 			{ 3, kSlider, "Trees", "fMaxHeight", "Height, at most", "How far up the trunk.", 460, 220, 600, 20 },
 			{ 3, kSlider, "Trees", "fLeap", "Leaps when this close", "", 380, 150, 800, 10 },
 			{ 3, kSlider, "Trees", "fPatience", "Waits at most", "In a fight it comes down after this long.", 10, 2, 60, 1, "{0} s" },
+			{ 3, kSlider, "Trees", "fFalkreath", "One near Falkreath", "How likely a spider sits in a tree nearby, every so often on your way through the forests there.", 2, 0, 50, 1, "{0}%" },
+			{ 3, kToggle, "Trees", "bFalkreathCalm", "It leaves you alone", "It hides from you and only fights when you hurt it.", 1 },
 			{ 3, kRight, "", "", "", "" },
 			{ 3, kHeader, "", "", "Young spiders", "" },
 			{ 3, kSlider, "Young", "fChance", "Chance", "How many of the grown spiders have young with them. For spiders you have not met yet.", 75, 0, 100, 5, "{0}%" },
 			{ 3, kSlider, "Young", "iEach", "Per spider, at most", "", 3, 0, 8, 1 },
 			{ 3, kSlider, "Young", "iGiants", "Per giant, at most", "", 5, 0, 12, 1 },
 			{ 3, kSlider, "Young", "iMost", "Together, at most", "Alive at the same time.", 10, 0, 30, 1 },
-			{ 3, kSlider, "Young", "fWild", "Wild ones near Falkreath", "How likely a few of them live nearby, every so often on your way through the forests there.", 6, 0, 50, 1, "{0}%" },
+			{ 3, kSlider, "Young", "fWild", "Packs near Falkreath", "How likely a few of them live nearby, every so often on your way through the forests there.", 0, 0, 50, 1, "{0}%" },
 			{ 3, kSlider, "Young", "fSize", "Size", "Compared to a small frostbite spider. For new ones.", 0.4f, 0.2f, 0.8f, 0.05f, "{2}x" },
+			{ 3, kSlider, "Young", "fSpeed", "Speed", "How fast they rush at you.", 1.4f, 0.5f, 2.5f, 0.1f, "{1}x" },
 			{ 3, kSlider, "Young", "fHealth", "Health", "", 5, 1, 100, 1 },
 			{ 3, kSlider, "Young", "fDamage", "Damage", "Compared to a grown one.", 0.3f, 0, 1, 0.05f, "{2}x" },
 			// Technical
@@ -148,7 +151,7 @@ namespace Settings
 			// On the main thread, between frames.
 			SKSE::GetTaskInterface()->AddTask([] { Apply(); });
 		}
-		RE::BSFixedString Version(Self) { return "0.14.0"; }
+		RE::BSFixedString Version(Self) { return "1.0.0"; }
 		RE::BSFixedString Mode(Self) { return Host::Mode(); }
 
 		bool Bind(RE::BSScript::IVirtualMachine* a_vm)

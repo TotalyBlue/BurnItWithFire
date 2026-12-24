@@ -4,6 +4,7 @@
 #undef main
 #include <deque>
 #include "../src/SpiderFight.h"
+#include "../src/SpiderBrood.h"
 #include "../src/SpiderTrees.h"
 extern int g_lunges;
 struct Wood:World{std::deque<TESBoundObject> b;std::deque<TESObjectREFR> r;std::deque<hkpCollidable> k;TES tes;std::mt19937 rnd;float slope=0;
@@ -34,4 +35,11 @@ int main(){g.climb.noCrawl={"cage"};g.lurk.races={"Frostbite"};g.lurk.excludeRac
  {Wood w(8,0);auto*a=w.spider({150,200,0});a->notice=-50;w.pl.pos={0,-1500,0};w.go(20);check("no tree: nothing changes",a->node.world.scale==1&&!SpiderClimb::Active(a->id));}
  {Wood w(9,0);w.tree(0,0,28,1000);w.cell.interior=true;auto*a=w.spider({150,200,0});a->notice=-50;w.pl.pos={0,-1500,0};g.lurk.enabled=false;w.go(20);check("not indoors",!SpiderClimb::Active(a->id));g.lurk.enabled=true;}
  {Wood w(10,0);w.tree(0,0,28,1000);w.tree(500,0,21,1000);std::vector<Actor*>v;for(int i=0;i<4;i++){v.push_back(w.spider({150.f+i*60,300,0}));v.back()->notice=-50;}w.pl.pos={0,-1500,0};w.go(40);int n=0;for(auto*a:v)n+=up(a)>0;check("one to a tree",n==2);}
+ // One in Falkreath's woods.
+ {logger::quiet=std::getenv("V")==nullptr;g.young.wild=0;g.trees.falkreath=100;SpiderBrood::Listen();int up1=0,n=0,left=0,fought=0,early=0;for(int k=0;k<12;k++){SKSE::g_ser.rev(&SKSE::g_ser);SpiderBrood::Reset();RE::Calendar::GetSingleton()->d=300+k;Wood w(70+k,0);const V o{-40000,-70000,0};for(auto&t:w.cell.w.tris){t.a=t.a+o;t.b=t.b+o;t.c=t.c+o;}
+   for(int i=0;i<30;i++){float a=i*.61f+k,d=500+i*55;V at=o+V{d*std::sin(a),d*std::cos(a),0};w.tree(at.x,at.y,rad[i%5],1000);w.r.back().base->m.m="Landscape\\Trees\\TreePineForest02.nif";}
+   TESObjectREFR::placeAt=[&](TESObjectREFR*m){auto*a=w.spider(m->at);a->node.world.scale=.75f;return a;};
+   w.pl.pos=o+V{0,(k%2)*2500.f-1000,0};w.pl.pos.y=o.y+(k%2?300.f:-1600.f)*.2f;w.pl.pos.x=o.x+(k%2?900.f:-950.f);Actor*a=nullptr;w.go(3,[&]{SpiderBrood::OnFrame(1/60.f);return false;});if(w.sp.empty())continue;n++;a=w.sp[0].get();a->notice=-50;w.go(25,[&]{SpiderBrood::OnFrame(1/60.f);return up(a)>0;});if(up(a)<0)continue;up1++;
+   SpiderClimb::Pose p;SpiderClimb::Get(a->id,p);a->notice=50;w.pl.pos=p.trunkAt+V{150,60,0};w.go(12,[&]{SpiderBrood::OnFrame(1/60.f);return false;});left+=up(a)>0&&!a->combat&&a->av.ag==0;early+=a->combat;a->av.hp-=20;w.go(4,[&]{SpiderBrood::OnFrame(1/60.f);return false;});fought+=a->combat&&up(a)<0;}
+  std::cout<<std::format("    Falkreath: {} of 12 walks have one, {} in a tree, {} leave a player below alone, {} fight back when hurt\n",n,up1,left,fought);check("a calm one in the trees near Falkreath",n>=8&&up1==n&&left==n&&!early&&fought==n);TESObjectREFR::placeAt={};}
  std::cout<<(fails?"FAILED\n":"ALL PASSED\n");return fails;}

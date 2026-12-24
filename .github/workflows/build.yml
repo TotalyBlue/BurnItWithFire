@@ -58,6 +58,7 @@ jobs:
           git rm -rf --quiet . 2>$null
           git submodule deinit -f --all 2>$null
           Remove-Item -Recurse -Force lib, build, .xmake -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force ci -ErrorAction SilentlyContinue
           Copy-Item -Recurse $env:RUNNER_TEMP/ci/* .
           "$sha" | Out-File source-commit.txt
           git add -A -f status.txt source-commit.txt *.log SKSE 2>$null

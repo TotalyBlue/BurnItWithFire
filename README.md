@@ -22,8 +22,11 @@ Works with or without FluidMotionNPC. With it installed the two share spiders th
   rock to climb they still fall. The ones in Helgen keep are left alone.
 - Idle spiders prefer the rock beside cobwebs.
 - Outdoors the smaller spiders are smaller still and hide up in the trees. Once they have noticed you they keep the trunk between you and them, and leap when you come close (`[Trees]` in the INI).
-- Grown spiders may have a few tiny young ones around them that die in one hit. They never appear in front of your eyes, and are
-  removed when you leave (`[Young]` in the INI). Rarely, a few wild ones live in the forests around Falkreath.
+- Grown spiders may have a few tiny young ones around them that die in one hit. They rush at you
+  as a pack: no spitting, climbing or leaping. They never appear in front of your eyes, and are
+  removed when you leave (`[Young]` in the INI). Optionally, packs of wild ones in the forests around
+  Falkreath (`fWild`, off by default).
+- Very rarely a grown spider sits in a tree in those forests. It hides from you and only fights when you hurt it (`fFalkreath`).
 - Big spiders that are stuck at a small tunnel make their own way through, tucked in as small as it takes, and are full size
   again when there is room. Only to reach someone the first time: after that they keep to their place.
 - Spiders that have not noticed you sometimes hang from the ceiling on a thread. They climb back up when they do.

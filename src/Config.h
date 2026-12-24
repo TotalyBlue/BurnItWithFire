@@ -147,7 +147,8 @@ namespace Config
 			float size = 0.4f;
 			float health = 5.0f;
 			float damage = 0.3f;
-			float wild = 6.0f;     // percent, every so often in Falkreath's forests
+			float speed = 1.4f;    // so that their short legs keep up
+			float wild = 0.0f;     // percent, every so often in Falkreath's forests
 			bool  log = true;
 		} young;
 		struct Trees
@@ -163,6 +164,8 @@ namespace Config
 			float gap = 1.5f;          // between two leaps
 			float speed = 200.0f;
 			float idlePause = 9.0f;
+			float falkreath = 2.0f;    // percent, every so often: one in a tree in the forests around Falkreath
+			bool  calm = true;         // which leaves you alone
 			bool  log = true;
 		} trees;
 		struct Flank

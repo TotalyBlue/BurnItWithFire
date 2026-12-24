@@ -248,6 +248,8 @@ namespace Config
 			yo.health = (std::max)(yo.health, 1.0f);
 			fy("fDamage", yo.damage);
 			fy("fWild", yo.wild);
+			fy("fSpeed", yo.speed);
+			yo.speed = std::clamp(yo.speed, 0.5f, 3.0f);
 			yo.log = ini.GetBoolValue("Young", "bLog", yo.log);
 			auto& tr = d.trees;
 			auto  ft = [&](const char* a_key, float& a_v) { a_v = static_cast<float>(ini.GetDoubleValue("Trees", a_key, a_v)); };
@@ -263,6 +265,8 @@ namespace Config
 			ft("fLeap", tr.leap);
 			ft("fPatience", tr.patience);
 			ft("fIdlePause", tr.idlePause);
+			ft("fFalkreath", tr.falkreath);
+			tr.calm = ini.GetBoolValue("Trees", "bFalkreathCalm", tr.calm);
 			tr.log = ini.GetBoolValue("Trees", "bLog", tr.log);
 			auto& am = d.ambush;
 			am.enabled = ini.GetBoolValue("Ambush", "bEnabled", am.enabled);

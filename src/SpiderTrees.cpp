@@ -75,7 +75,7 @@ namespace SpiderTrees
 			}
 			const auto* st = a->AsActorState();
 			if (!st || st->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal || a->IsPlayerTeammate() || a->IsCommandedActor() ||
-				a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kAggression) < 1.0f || !a->IsHostileToActor(a_player)) {
+				(!SpiderBrood::IsGuest(a->GetFormID()) && (a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kAggression) < 1.0f || !a->IsHostileToActor(a_player)))) {
 				return false;
 			}
 			const auto* cell = a->GetParentCell();
@@ -427,6 +427,14 @@ namespace SpiderTrees
 					Retry(d.id, 25.0f);
 				}
 				return false;
+			}
+			// A calm one only slips behind the trunk.
+			const bool calm = cfg.calm && !a->IsInCombat() && d.hits == 0 && SpiderBrood::IsGuest(d.id);
+			if (calm && knows) {
+				if (!moving && dist < 1500.0f && std::fabs(Around(turn, toPlayer + kPi)) > 0.7f) {
+					Move(d, turn, toPlayer + kPi, d.high, 90.0f);
+				}
+				return true;
 			}
 			if (knows || (hurt && !dead && !elsewhere)) {
 				const bool level = std::fabs(g_playerPos.z - d.tree.base.z) < 350.0f;

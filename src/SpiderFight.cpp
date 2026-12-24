@@ -257,7 +257,7 @@ namespace SpiderFight
 			for (auto& h : lists->highActorHandles) {
 				auto  ptr = h.get();
 				auto* a = ptr.get();
-				if (!a || a->IsDead() || !a->Is3DLoaded() || !SpiderLegs::RaceMatches(a->GetRace(), cfg.races) || !Leaps(a)) {
+				if (!a || a->IsDead() || !a->Is3DLoaded() || !SpiderLegs::RaceMatches(a->GetRace(), cfg.races) || !Leaps(a) || SpiderBrood::IsYoung(a->GetFormID())) {
 					continue;
 				}
 				auto* t = TargetOf(a);
@@ -297,8 +297,7 @@ namespace SpiderFight
 					continue;
 				}
 				const bool ok = SpiderClimb::Pounce(a, land.point, hop);
-				// (The young ones less often: they would take all the turns.)
-				it->second = g_time + (ok ? cfg.pounceEvery * (0.6f + 0.8f * Roll()) * (SpiderBrood::IsYoung(a->GetFormID()) ? 2.0f : 1.0f) : 1.5f);
+				it->second = g_time + (ok ? cfg.pounceEvery * (0.6f + 0.8f * Roll()) : 1.5f);
 				if (Log()) {
 					logger::info("FIGHT {:08X} '{}' {} from {:.0f} away", a->GetFormID(), a->GetName(), ok ? "leaps off the ground" : "could not leap", d);
 				}
