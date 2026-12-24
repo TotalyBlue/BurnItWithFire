@@ -335,7 +335,7 @@ namespace SpiderFight
 			s.hp = hp;
 			s.hpMax = (std::max)(s.hpMax, hp);
 
-			const bool rusher = SpiderLegs::RaceMatches(a->GetRace(), cfg.rushRaces);
+			const bool rusher = cfg.giantsClimb && SpiderLegs::RaceMatches(a->GetRace(), cfg.rushRaces);
 			if (!s.up && s.adopted) {
 				s.adopted = false;
 				if (!rusher) {
@@ -424,6 +424,9 @@ namespace SpiderFight
 					}
 				}
 			} else {
+				if (!rusher) {
+					return false;
+				}
 				if (!t) {
 					s.search.reset();
 					s.wait = 0.8f;
@@ -472,7 +475,7 @@ namespace SpiderFight
 				keep.push_back(ptr);
 				if (auto* t = TargetOf(a)) {
 					fighting.emplace_back(a, t);
-					if (SpiderLegs::RaceMatches(a->GetRace(), cfg.rushRaces) && std::ranges::find(g_r, a->GetFormID(), &Rusher::id) == g_r.end()) {
+					if (cfg.giantsClimb && SpiderLegs::RaceMatches(a->GetRace(), cfg.rushRaces) && std::ranges::find(g_r, a->GetFormID(), &Rusher::id) == g_r.end()) {
 						Rusher s;
 						s.handle = a->GetHandle();
 						s.id = a->GetFormID();

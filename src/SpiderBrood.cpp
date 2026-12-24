@@ -23,6 +23,8 @@ namespace SpiderBrood
 			RE::FormID id = 0, mother = 0;
 			float      gone = 0, checkT = 0;  // not saved
 			bool       dead = false;
+			RE::FormID caller = 0;
+			float      grown = 1.0f, size = 0.0f;  // called ones grow in a moment
 		};
 		struct Mother
 		{
@@ -36,7 +38,6 @@ namespace SpiderBrood
 
 		bool  Log() { return Config::Get().young.log && g_logs++ < 300; }
 		float Roll() { return static_cast<float>(std::rand() % 10000) * 0.0001f; }
-		int   Alive() { return static_cast<int>(std::ranges::count_if(g_young, [](const Young& y) { return !y.dead; })); }
 
 		float Today()
 		{
@@ -127,20 +128,21 @@ namespace SpiderBrood
 			return RE::TESForm::LookupByID<RE::TESNPC>(white ? kSnow : kPlain);
 		}
 
-		bool Hatch(RE::Actor* a_mother, const V3& a_at)
+		RE::Actor* Place(RE::TESObjectREFR* a_near, RE::TESBoundObject* a_base, const V3& a_at, RE::FormID a_mother)
 		{
-			auto* base = Base(a_mother);
-			auto  ref = base ? a_mother->PlaceObjectAtMe(base, false) : RE::NiPointer<RE::TESObjectREFR>{};
+			auto  ref = a_base ? a_near->PlaceObjectAtMe(a_base, false) : RE::NiPointer<RE::TESObjectREFR>{};
 			auto* a = ref ? ref->As<RE::Actor>() : nullptr;
 			if (!a) {
-				return false;
+				return nullptr;
 			}
 			a->SetPosition(a_at, true);
 			a->SetHeading(2.0f * kPi * Roll());
-			a->SetScale(Config::Get().young.size * (0.85f + 0.3f * Roll()));
+			const float size = Config::Get().young.size * (0.85f + 0.3f * Roll());
+			a->SetScale(size);
 			Weaken(a);
-			g_young.push_back({ a->GetFormID(), a_mother->GetFormID() });
-			return true;
+			g_young.push_back({ a->GetFormID(), a_mother });
+			g_young.back().size = size;
+			return a;
 		}
 
 		void Scan(RE::PlayerCharacter* a_player)
@@ -178,11 +180,88 @@ namespace SpiderBrood
 					continue;
 				}
 				--it->second.left;
-				const bool ok = Hatch(a, at);
+				const bool ok = Place(a, Base(a), at, id) != nullptr;
 				if (Log()) {
 					logger::info("YOUNG {} by {:08X} '{}', {:.0f} from it, {} more to come", ok ? "one" : "could not place one", id, a->GetName(), (at - a->GetPosition()).Length(), it->second.left);
 				}
 				return;  // one at a time
+			}
+		}
+
+		// Now and then a few of them live under a pine in the forests around Falkreath, far enough away not to be seen coming.
+		void Wild(RE::PlayerCharacter* a_player)
+		{
+			static V3    last{};
+			static float when = -99.0f;
+			const auto&  cfg = Config::Get().young;
+			const V3     pp = a_player->GetPosition();
+			auto*        cell = a_player->GetParentCell();
+			auto*        world = a_player->GetWorldspace();
+			auto*        tes = RE::TES::GetSingleton();
+			if (cfg.wild <= 0.0f || cell->IsInteriorCell() || !world || world->GetFormID() != 0x3C || !tes || pp.x < -92000.0f || pp.x > 46500.0f || pp.y < -108000.0f || pp.y > -42000.0f ||
+				std::hypot(pp.x - last.x, pp.y - last.y) < 1800.0f) {
+				return;
+			}
+			last = pp;
+			const float today = Today();
+			if (Roll() * 100.0f >= cfg.wild || (today >= when && today - when < 0.17f) || a_player->IsInCombat() || Alive() + 4 > cfg.most) {
+				return;
+			}
+			for (const auto* l = a_player->GetCurrentLocation(); l; l = l->parentLoc) {
+				if (l->HasKeywordString("LocTypeHabitation") || l->HasKeywordString("LocTypeTown") || l->HasKeywordString("LocTypeSettlement") || l->HasKeywordString("LocTypeDwelling")) {
+					return;
+				}
+			}
+			std::vector<RE::TESObjectREFR*> pines;
+			int                             all = 0;
+			tes->ForEachReferenceInRange(a_player, 2300.0f, [&](RE::TESObjectREFR* a_ref) {
+				auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+				if (base && base->Is(RE::FormType::Tree) && a_ref->Is3DLoaded()) {
+					const auto* model = base->As<RE::TESModel>();
+					std::string low(model && model->GetModel() ? model->GetModel() : "");
+					std::ranges::transform(low, low.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+					if (low.find("treepineforest") != std::string::npos) {
+						++all;
+						const V3 d = a_ref->GetPosition() - pp;
+						if (const float away = std::hypot(d.x, d.y); away > 1300.0f && away < 2200.0f) {
+							pines.push_back(a_ref);
+						}
+					}
+				}
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+			Raycast::Caster r;
+			if (all < 6 || pines.empty() || !r.Init(a_player)) {
+				return;
+			}
+			auto* lists = RE::ProcessLists::GetSingleton();
+			for (int tries = 0; tries < 6; ++tries) {
+				auto*    pine = pines[static_cast<std::size_t>(Roll() * static_cast<float>(pines.size())) % pines.size()];
+				const V3 at = pine->GetPosition();
+				bool     free = true;
+				for (auto& h : lists->highActorHandles) {
+					const auto o = h.get();
+					free = free && (!o || o.get() == a_player || o->IsDead() || (o->GetPosition() - at).Length() > 1100.0f);
+				}
+				V3 spot;
+				if (!free || !Spot(r, at + V3{ 70.0f, 0, 20.0f }, 1.0f, a_player, spot)) {
+					continue;
+				}
+				auto*     dh = RE::TESDataHandler::GetSingleton();
+				auto*     own = dh ? dh->LookupForm<RE::TESNPC>(0x801, "SpiderPack.esp") : nullptr;
+				const int n = 2 + static_cast<int>(Roll() * 3.0f);
+				int       placed = 0;
+				for (int k = 0; k < n; ++k) {
+					V3 to = spot;
+					if (k == 0 || Spot(r, at + V3{ 70.0f, 0, 20.0f }, 1.0f, a_player, to)) {
+						placed += Place(pine, own ? own : RE::TESForm::LookupByID<RE::TESNPC>(kPlain), to, 0) ? 1 : 0;
+					}
+				}
+				when = today;
+				if (Log()) {
+					logger::info("YOUNG {} wild ones under a pine, {:.0f} away", placed, (at - pp).Length());
+				}
+				return;
 			}
 		}
 
@@ -195,6 +274,10 @@ namespace SpiderBrood
 			y.dead = y.dead || a->IsDead();
 			if (a->Is3DLoaded()) {
 				y.gone = 0.0f;
+				if (!y.dead && y.grown < 1.0f) {
+					y.grown = (std::min)(1.0f, y.grown + dt / 0.7f);
+					a->SetScale(y.size * (0.3f + 0.7f * y.grown));
+				}
 				if (!y.dead && (y.checkT -= dt) <= 0.0f) {
 					y.checkT = 2.0f;
 					Weaken(a);
@@ -276,6 +359,29 @@ namespace SpiderBrood
 		}
 	}
 
+	int Alive() { return static_cast<int>(std::ranges::count_if(g_young, [](const Young& y) { return !y.dead; })); }
+	int CalledBy(RE::FormID a_giant)
+	{
+		return static_cast<int>(std::ranges::count_if(g_young, [&](const Young& y) { return !y.dead && y.caller == a_giant; }));
+	}
+
+	bool Call(RE::Actor* a_giant, const RE::NiPoint3& a_at, RE::Actor* a_target)
+	{
+		auto* a = Place(a_giant, Base(a_giant), a_at, 0);
+		if (!a) {
+			return false;
+		}
+		auto& y = g_young.back();
+		y.caller = a_giant->GetFormID();
+		y.grown = 0.0f;
+		a->SetScale(y.size * 0.3f);
+		a->SetHeading(a_giant->data.angle.z);
+		if (a_target) {
+			a->StartCombat(a_target);
+		}
+		return true;
+	}
+
 	bool IsYoung(RE::FormID a_id) { return std::ranges::find(g_young, a_id, &Young::id) != g_young.end(); }
 
 	void Listen()
@@ -301,6 +407,7 @@ namespace SpiderBrood
 		if (Config::Get().young.enabled && SpiderClimb::Enabled() && g_time - g_scanT > 0.25f) {
 			g_scanT = g_time;
 			Scan(player);
+			Wild(player);
 		}
 	}
 

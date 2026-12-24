@@ -45,6 +45,7 @@ namespace SpiderClimb
 	// A hanging spider crawls on along a path, at a_speed, and hangs at its end (or wherever it gets stopped).
 	void  Creep(RE::FormID a_id, std::vector<Way> a_path, const RE::NiPoint3& a_landing, float a_speed);
 	void  Weave(RE::FormID a_id, float a_deg);  // swing this far left and right of the path it is on, until it ends
+	void  Backwards(RE::FormID a_id, bool a_on);  // on its path: goes tail first
 	bool  Creeping(RE::FormID a_id);
 	bool  PathEnd(RE::FormID a_id, Way& a_end, float& a_left);  // where its present path ends, and how far that is
 	bool  Extend(RE::FormID a_id, const std::vector<Way>& a_path, const RE::NiPoint3& a_landing);  // carry on from there

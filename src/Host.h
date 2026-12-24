@@ -6,6 +6,7 @@ namespace Host
 {
 	bool        Connect(void (*a_frame)(float), void (*a_post)(RE::Actor*, int));
 	bool        Connected();
+	bool        Alone();                // without FluidMotionNPC
 	const char* Mode();                 // for the log and the menu
 	bool Enabled();
 	bool Traversing(RE::FormID a_id);  // FluidMotionNPC is jumping / routing / climbing this actor

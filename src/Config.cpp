@@ -208,6 +208,12 @@ namespace Config
 			f.squeeze = ini.GetBoolValue("Fight", "bSqueeze", f.squeeze);
 			f.noLeapRaces = SplitList(ini.GetValue("Fight", "sNoLeapRaces", "Giant"));
 			f.rushRaces = SplitList(ini.GetValue("Fight", "sRushRaces", "Giant"));
+			f.giantsClimb = ini.GetBoolValue("Fight", "bGiantsClimb", f.giantsClimb);
+			f.quickAttacks = ini.GetBoolValue("Fight", "bQuickAttacks", f.quickAttacks);
+			ff("fCallEvery", f.callEvery);
+			f.callEvery = (std::max)(f.callEvery, 4.0f);
+			f.call = static_cast<int>(ini.GetLongValue("Fight", "iCall", f.call));
+			ff("fBackOff", f.backOff);
 			ff("fRushSpeed", f.rushSpeed);
 			ff("fRushWeave", f.rushWeave);
 			ff("fRushEvery", f.rushEvery);
@@ -241,6 +247,7 @@ namespace Config
 			fy("fHealth", yo.health);
 			yo.health = (std::max)(yo.health, 1.0f);
 			fy("fDamage", yo.damage);
+			fy("fWild", yo.wild);
 			yo.log = ini.GetBoolValue("Young", "bLog", yo.log);
 			auto& tr = d.trees;
 			auto  ft = [&](const char* a_key, float& a_v) { a_v = static_cast<float>(ini.GetDoubleValue("Trees", a_key, a_v)); };

@@ -119,6 +119,11 @@ namespace Config
 		float                    rushMax = 14.0f;     // longest time on the walls per rush
 		float                    leapRange = 700.0f;  // jumps at its target from this far (sideways)
 		bool                     squeeze = true;        // big spiders make themselves small in tunnels
+		bool                     giantsClimb = false;   // giants rush over the walls; otherwise they back off and call young ones
+		float                    callEvery = 16.0f;     // seconds between that
+		int                      call = 3;              // at most this many
+		float                    backOff = 230.0f;      // speed
+		bool                     quickAttacks = false;  // no pause before NPCs attack (all of them, a game setting)
 		std::vector<std::string> noLeapRaces;           // these never leap, off a wall or off the floor
 		float                    pounceEvery = 6.0f;  // on the ground: average seconds between leaping bites, 0 = off
 		float                    pounceMin = 230.0f;  // from this far
@@ -142,6 +147,7 @@ namespace Config
 			float size = 0.4f;
 			float health = 5.0f;
 			float damage = 0.3f;
+			float wild = 6.0f;     // percent, every so often in Falkreath's forests
 			bool  log = true;
 		} young;
 		struct Trees

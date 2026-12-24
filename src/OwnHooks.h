@@ -6,5 +6,6 @@
 namespace OwnHooks
 {
 	bool Install(void (*a_frame)(float), void (*a_post)(RE::Actor*, int));
+	void Driven(RE::FormID a_id, float a_speed);  // moved by hand at this speed: its animation keeps up
 	bool OnNavmesh(RE::Actor* a_actor, RE::Actor* a_target);
 }

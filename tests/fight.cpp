@@ -10,7 +10,7 @@ R rush(World&w,Actor*a,float secs,bool move=false,std::function<void(float)> eac
  r.upT=t;for(size_t i=1;i<tr.size();i++)r.travel+=(tr[i]-tr[i-1]).Length();if(tr.size()>1)r.speed=r.travel/((tr.size()-1)/60.f);
  for(size_t i=6;i+30<tr.size();i+=3){V v=(tr[i]-tr[i-6])*(1/.1f);V pr=tr[i]+v*.5f;r.turnErr+=(pr-tr[i+30]).Length();r.n++;}if(r.n)r.turnErr/=r.n;r.dist=d0;return r;}
 Actor*giant(World&w,V p){auto*a=w.spider(p,"FrostbiteSpiderRaceGiant");a->node.world.scale=1.9f;a->av.hp=500;a->combat=true;a->target={&w.pl};return a;}
-int main(){g.climb.noCrawl={"cage"};g.lurk.races={"Frostbite"};g.lurk.excludeRaces={"Giant"};g.fight.races={"Frostbite"};g.fight.rushRaces={"Giant"};logger::quiet=std::getenv("V")==nullptr;
+int main(){g.fight.giantsClimb=true;g.climb.noCrawl={"cage"};g.lurk.races={"Frostbite"};g.lurk.excludeRaces={"Giant"};g.fight.races={"Frostbite"};g.fight.rushRaces={"Giant"};logger::quiet=std::getenv("V")==nullptr;
  const float every=g.fight.pounceEvery;g.fight.pounceEvery=0;
  float straight=0,weaved=0;
  for(int mode=0;mode<4;mode++){const char*nm[]={"no weaving, for comparison","smooth room","bumpy cave","bumpy cave, player moving"};g.fight.rushWeave=mode?35:0;int ok=0,c=0,wl=0;float dd=0,tt=0,sp=0,te=0,ratio=0;for(int k=0;k<20;k++){SpiderFight::Reset();World w;w.room({-600,-1100,0},{600,1100,k%2?450.f:650.f},mode>1?35:0,2000+k);w.pl.pos={0,700,0};auto*a=giant(w,{float(k%5)*120-240,-600-float(k%4)*80,5});auto r=rush(w,a,30,mode==3);if(r.up&&r.drop>=0&&r.drop<330){ok++;dd+=r.drop;tt+=r.upT;sp+=r.speed;te+=r.turnErr;ratio+=r.travel/r.dist;c+=r.ceil;wl+=r.wall;}}

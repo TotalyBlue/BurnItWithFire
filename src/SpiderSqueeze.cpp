@@ -26,7 +26,17 @@ namespace SpiderSqueeze
 			bool                                going = false, checked = false;
 			std::unique_ptr<SpiderPath::Search> search;
 			V3                                  from{};
+			bool                                homeward = false;
+			float                               meetT = 0;
 		};
+		// It squeezes through to reach someone for the first time. Once they have met, it does not come after them through
+		// tunnels it was not made for; if it is outside its place by then it goes back.
+		struct Known
+		{
+			V3   home{};
+			bool met = false;
+		};
+		std::unordered_map<RE::FormID, Known> g_known;
 		std::vector<Big> g_b;
 		float            g_time = 0, g_scanT = 0;
 
@@ -148,8 +158,21 @@ namespace SpiderSqueeze
 			}
 
 			auto* t = TargetOf(a);
+			auto& known = g_known[b.id];
+			if (t && !known.met && (b.meetT -= dt) <= 0.0f) {
+				b.meetT = 0.3f;
+				Raycast::Hit h;
+				const V3     eye = a->GetPosition() + V3{ 0, 0, 45.0f }, there = t->GetPosition() + V3{ 0, 0, 70.0f };
+				if ((there - eye).Length() < 450.0f && (!r.CastSolid(eye, there, h) || Raycast::IsActorRef(h.ref))) {
+					known.met = true;
+					if (Log()) {
+						logger::info("SQUEEZE {:08X} '{}' has met its target: no more squeezing after it", b.id, a->GetName());
+					}
+				}
+			}
 			if (b.going) {
-				if (!t || (t->GetPosition() - a->GetPosition()).Length() < 190.0f * b.full * 0.75f || a->IsInRagdollState()) {
+				if (!t || (t->GetPosition() - a->GetPosition()).Length() < 190.0f * b.full * 0.75f || a->IsInRagdollState() ||
+					(b.homeward && SpiderClimb::PerchState(b.id) == SpiderClimb::Perch::kHolding)) {
 					SpiderClimb::Stop(b.id);  // there: the game takes over
 					b.going = false;
 					b.wait = 1.0f;
@@ -165,7 +188,7 @@ namespace SpiderSqueeze
 					return true;
 				}
 				const auto  search = std::move(b.search);
-				const float was = (a->GetPosition() - t->GetPosition()).Length();
+				const float was = (a->GetPosition() - (b.homeward ? known.home : V3(t->GetPosition()))).Length();
 				auto        path = search->Found() ? search->Path() : std::vector<SpiderClimb::Way>{};
 				if (path.empty() || search->BestScore() > was - 120.0f || !SpiderClimb::PerchPath(a, std::move(path), search->landing, 270.0f)) {
 					if (Log()) {
@@ -176,7 +199,7 @@ namespace SpiderSqueeze
 				}
 				b.going = true;
 				if (Log()) {
-					logger::info("SQUEEZE {:08X} '{}' was stuck {:.0f} from its target: makes its own way, {:.0f} long ({} rays)", b.id, a->GetName(), was, search->Best().len, search->Rays());
+					logger::info("SQUEEZE {:08X} '{}' was stuck {:.0f} from its {}: makes its own way, {:.0f} long ({} rays)", b.id, a->GetName(), was, b.homeward ? "home" : "target", search->Best().len, search->Rays());
 				}
 				return true;
 			}
@@ -195,7 +218,12 @@ namespace SpiderSqueeze
 			b.still += dt;
 			if (b.still > 1.0f && d > 260.0f && d < 4000.0f && (a->GetPosition() - b.from).Length() < 60.0f) {
 				b.still = 0.0f;
-				b.search = std::make_unique<SpiderPath::Search>(Through(a, t->GetPosition(), r));
+				b.homeward = known.met;
+				if (!known.met) {
+					b.search = std::make_unique<SpiderPath::Search>(Through(a, t->GetPosition(), r));
+				} else if ((a->GetPosition() - known.home).Length() > 900.0f || (b.now < 0.97f && (a->GetPosition() - known.home).Length() > 250.0f)) {
+					b.search = std::make_unique<SpiderPath::Search>(Through(a, known.home, r));
+				}
 			}
 			if (b.still < dt * 1.5f) {
 				b.from = a->GetPosition();
@@ -227,6 +255,7 @@ namespace SpiderSqueeze
 				b.full = root->world.scale;
 				b.set = static_cast<float>(a->GetReferenceRuntimeData().refScale) / 100.0f;
 				b.from = a->GetPosition();
+				g_known.try_emplace(b.id, Known{ b.from });
 				g_b.push_back(std::move(b));
 			}
 		}
@@ -261,7 +290,11 @@ namespace SpiderSqueeze
 		}
 	}
 
-	void Reset() { g_b.clear(); }
+	void Reset()
+	{
+		g_b.clear();
+		g_known.clear();
+	}
 
 	bool Handles(RE::Actor* a_actor, float a_scale)
 	{

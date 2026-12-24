@@ -136,7 +136,7 @@ namespace SpiderFlank
 			auto*       cc = a->GetCharController();
 			if (!st || !cc || cc->context.currentState != RE::hkpCharacterStateType::kOnGround || st->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal ||
 				st->GetKnockState() != RE::KNOCK_STATE_ENUM::kNormal || st->IsStaggered() || a->IsInKillMove() || a->IsInRagdollState() || a->IsPlayerTeammate() ||
-				SpiderClimb::Active(a->GetFormID()) != a_held || !SpiderLegs::Has(a->GetFormID()) || SpiderAttack::Attacking(a) || TargetOf(a) != a_player) {
+				(!Config::Get().fight.giantsClimb && SpiderLegs::RaceMatches(a->GetRace(), Config::Get().fight.rushRaces)) || SpiderClimb::Active(a->GetFormID()) != a_held || !SpiderLegs::Has(a->GetFormID()) || SpiderAttack::Attacking(a) || TargetOf(a) != a_player) {
 				return false;
 			}
 			const V3    p = a->GetPosition() + V3{ 0, 0, 40.0f };

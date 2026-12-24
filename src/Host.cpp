@@ -32,6 +32,7 @@ namespace Host
 		return g_own;
 	}
 
+	bool        Alone() { return g_own; }
 	bool        Connected() { return g_shared || g_own; }
 	const char* Mode() { return g_shared ? "Together with FluidMotionNPC" : g_own ? "On its own" : "Inactive, see SpiderPack.log"; }
 	bool        Enabled() { return Connected(); }
@@ -50,6 +51,8 @@ namespace Host
 	{
 		if (g_shared) {
 			g_api.NoteDriven(a_id, a_speed);
+		} else if (g_own) {
+			OwnHooks::Driven(a_id, a_speed);
 		}
 	}
 

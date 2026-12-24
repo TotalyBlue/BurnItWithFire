@@ -61,11 +61,14 @@ namespace Settings
 			{ 1, kSlider, "Lurk", "fBoltChance", "Scuttle off when shot", "Chance that one you hit up there runs off instead of dropping.", 60, 0, 100, 5, "{0}%" },
 			// Fighting
 			{ 2, kHeader, "", "", "Giants", "" },
+			{ 2, kSlider, "Fight", "iCall", "Calls young ones", "Now and then a giant backs away and calls at most this many. 0 = never.", 3, 0, 8, 1 },
+			{ 2, kSlider, "Fight", "fCallEvery", "Time between calls", "A hard hit makes it sooner. Only while no more than one of the last ones is left.", 16, 4, 60, 1, "{0} s" },
+			{ 2, kToggle, "Fight", "bGiantsClimb", "Giants on the walls", "Instead of backing off and calling, giants rush at you over walls and ceilings.", 0 },
 			{ 2, kSlider, "Fight", "fRushSpeed", "Speed on the walls", "How fast giants run over walls and ceilings.", 330, 150, 600, 10 },
 			{ 2, kSlider, "Fight", "fRushWeave", "Weaving", "How far they swing left and right on the way. More is harder to hit.", 35, 0, 60, 5, "{0} deg" },
 			{ 2, kSlider, "Fight", "fRushEvery", "Time between rushes", "How long they fight on the ground in between.", 4, 1, 30, 1, "{0} s" },
 			{ 2, kSlider, "Fight", "fKnockOff", "Knocked off by", "A hit for this much of its health makes it fall.", 12, 2, 50, 1, "{0}%" },
-			{ 2, kToggle, "Fight", "bSqueeze", "Squeeze through tunnels", "Big spiders tuck themselves in where a tunnel is too small for them.", 1 },
+			{ 2, kToggle, "Fight", "bSqueeze", "Squeeze through tunnels", "Big spiders tuck themselves in to reach you the first time. Once you have met they stay in their place.", 1 },
 			{ 2, kRight, "", "", "", "" },
 			{ 2, kHeader, "", "", "The others", "" },
 			{ 2, kSlider, "Fight", "fPounceEvery", "Time between leaps", "On average, for each spider. 0 = they never leap off the ground.", 6, 0, 30, 1, "{0} s" },
@@ -90,6 +93,7 @@ namespace Settings
 			{ 3, kSlider, "Young", "iEach", "Per spider, at most", "", 3, 0, 8, 1 },
 			{ 3, kSlider, "Young", "iGiants", "Per giant, at most", "", 5, 0, 12, 1 },
 			{ 3, kSlider, "Young", "iMost", "Together, at most", "Alive at the same time.", 10, 0, 30, 1 },
+			{ 3, kSlider, "Young", "fWild", "Wild ones near Falkreath", "How likely a few of them live nearby, every so often on your way through the forests there.", 6, 0, 50, 1, "{0}%" },
 			{ 3, kSlider, "Young", "fSize", "Size", "Compared to a small frostbite spider. For new ones.", 0.4f, 0.2f, 0.8f, 0.05f, "{2}x" },
 			{ 3, kSlider, "Young", "fHealth", "Health", "", 5, 1, 100, 1 },
 			{ 3, kSlider, "Young", "fDamage", "Damage", "Compared to a grown one.", 0.3f, 0, 1, 0.05f, "{2}x" },
@@ -97,6 +101,8 @@ namespace Settings
 			{ 4, kHeader, "", "", "Performance", "" },
 			{ 4, kSlider, "Spider", "iMaxSpiders", "Spiders with real footing", "The nearest ones. The others use the normal walking animation.", 16, 1, 30, 1 },
 			{ 4, kSlider, "Spider", "fRadius", "Up to this far away", "", 2500, 1000, 5000, 100 },
+			{ 4, kHeader, "", "", "Everyone", "" },
+			{ 4, kToggle, "Fight", "bQuickAttacks", "No pause before attacks", "All NPCs attack as soon as they reach you, a game setting. FluidMotionNPC does the same; only used without it.", 0 },
 			{ 4, kRight, "", "", "", "" },
 			{ 4, kHeader, "", "", "SpiderPack.log", "" },
 			{ 4, kToggle, "Lurk", "bLog", "Lurking", "", 1 },
@@ -142,7 +148,7 @@ namespace Settings
 			// On the main thread, between frames.
 			SKSE::GetTaskInterface()->AddTask([] { Apply(); });
 		}
-		RE::BSFixedString Version(Self) { return "0.13.0"; }
+		RE::BSFixedString Version(Self) { return "0.14.0"; }
 		RE::BSFixedString Mode(Self) { return Host::Mode(); }
 
 		bool Bind(RE::BSScript::IVirtualMachine* a_vm)
@@ -175,6 +181,25 @@ namespace Settings
 		}
 	}
 
+	void Pause()
+	{
+		// A game setting, for every NPC. FluidMotionNPC sets it itself.
+		static std::optional<float> normal;
+		auto*                       all = RE::GameSettingCollection::GetSingleton();
+		auto*                       s = all ? all->GetSetting("fCombatAttackAnimationDrivenDelayTime") : nullptr;
+		if (!s || !Host::Alone()) {
+			return;
+		}
+		const bool quick = Config::Get().fight.quickAttacks;
+		if (quick && !normal) {
+			normal = s->data.f;
+			s->data.f = (std::min)(s->data.f, 0.5f);
+		} else if (!quick && normal) {
+			s->data.f = *normal;
+			normal.reset();
+		}
+	}
+
 	void Apply()
 	{
 		const auto old = Config::Get().fight.runSpeed;
@@ -185,6 +210,7 @@ namespace Settings
 			SpiderLegs::ApplyMovement(false);
 			SpiderLegs::ApplyMovement(is);
 		}
+		Pause();
 		SpiderTemper::Apply();
 	}
 }

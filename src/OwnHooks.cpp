@@ -1,6 +1,10 @@
 #include "OwnHooks.h"
 #include "PathProbe.h"
 
+#ifndef EXCEPTION_EXECUTE_HANDLER
+#	define EXCEPTION_EXECUTE_HANDLER 1
+#endif
+
 namespace OwnHooks
 {
 	namespace
@@ -9,6 +13,44 @@ namespace OwnHooks
 
 		void (*g_frame)(float) = nullptr;
 		void (*g_post)(RE::Actor*, int) = nullptr;
+
+		// Spiders on walls are moved by hand; the game thinks they stand still. Tell their animation how fast they really go.
+		std::mutex                                                          g_drivenLock;
+		std::unordered_map<RE::FormID, std::pair<float, Clock::time_point>> g_driven;
+
+		bool Id(RE::Actor* a_actor, RE::FormID& a_id)
+		{
+			if (reinterpret_cast<std::uintptr_t>(a_actor) < 0x10000) {
+				return false;
+			}
+			__try {
+				a_id = a_actor->GetFormID();
+				return a_id != 0;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		struct SpeedChannel
+		{
+			static void thunk(void* a_this, bool a_arg)
+			{
+				func(a_this, a_arg);
+				RE::FormID id = 0;
+				if (!Id(*reinterpret_cast<RE::Actor**>(static_cast<char*>(a_this) + 0x28), id)) {
+					return;
+				}
+				std::scoped_lock l(g_drivenLock);
+				if (const auto it = g_driven.find(id); it != g_driven.end()) {
+					if (Clock::now() - it->second.second < 100ms) {
+						*reinterpret_cast<float*>(static_cast<char*>(a_this) + 0x18) = it->second.first;
+					} else {
+						g_driven.erase(it);
+					}
+				}
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
 
 		// Which spiders follow which path, ten times a second.
 		void Paths(float a_dt)
@@ -135,12 +177,20 @@ namespace OwnHooks
 		}
 		REL::Relocation<std::uintptr_t> chr{ RE::VTABLE_Character[0] };
 		UpdateAnim::func = chr.write_vfunc(0x7D, UpdateAnim::thunk);
+		REL::Relocation<std::uintptr_t> spd{ RE::VTABLE_BSTAnimationGraphDataChannel_Actor_float_ActorSpeedChannel_[0] };
+		SpeedChannel::func = spd.write_vfunc(1, SpeedChannel::thunk);
 		PathProbe::Install();
 		// Actor::Update is slot 0xAD on SE/AE and 0xAF on VR.
 		REL::Relocation<std::uintptr_t> plr{ RE::VTABLE_PlayerCharacter[0] };
 		PlayerUpdate::func = plr.write_vfunc(REL::Module::IsVR() ? 0xAF : 0xAD, PlayerUpdate::thunk);
-		logger::info("Hooks: installed (frame, animation, paths)");
+		logger::info("Hooks: installed (frame, animation, speed, paths)");
 		return true;
+	}
+
+	void Driven(RE::FormID a_id, float a_speed)
+	{
+		std::scoped_lock l(g_drivenLock);
+		g_driven[a_id] = { a_speed, Clock::now() };
 	}
 
 	bool OnNavmesh(RE::Actor* a_actor, RE::Actor* a_target)

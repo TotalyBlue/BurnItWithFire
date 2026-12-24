@@ -15,17 +15,17 @@ Works with or without FluidMotionNPC. With it installed the two share spiders th
   creep closer over walls and ceilings and wait a little way off. In a long fight they close in and drop one after another.
 - Hurt on the floor, a spider may run up the nearest wall, rest, and come back overhead. Hit while hanging, it may scuttle
   off instead of dropping.
-- In a fight, giant spiders run up the walls and over the ceiling at their target, weaving, and leap at it. A hard hit
-  knocks them off. Smaller ones run faster, circle and back off less, and join fights they can see nearby.
+- In a fight, giant spiders stay on the ground. Now and then they back away, facing their target, and call a few young ones out
+  from under them. (`bGiantsClimb`: they run over walls and ceilings at their target instead; a hard hit knocks them off.) Smaller ones run faster, circle and back off less, and join fights they can see nearby.
 - On the ground every spider now and then crouches and leaps at its target with the game's leaping bite.
 - Spiders asleep in ceiling holes crawl out, down a wall, and leap from there, instead of falling out. Where there is no
   rock to climb they still fall. The ones in Helgen keep are left alone.
 - Idle spiders prefer the rock beside cobwebs.
 - Outdoors the smaller spiders are smaller still and hide up in the trees. Once they have noticed you they keep the trunk between you and them, and leap when you come close (`[Trees]` in the INI).
 - Grown spiders may have a few tiny young ones around them that die in one hit. They never appear in front of your eyes, and are
-  removed when you leave (`[Young]` in the INI).
+  removed when you leave (`[Young]` in the INI). Rarely, a few wild ones live in the forests around Falkreath.
 - Big spiders that are stuck at a small tunnel make their own way through, tucked in as small as it takes, and are full size
-  again when there is room.
+  again when there is room. Only to reach someone the first time: after that they keep to their place.
 - Spiders that have not noticed you sometimes hang from the ceiling on a thread. They climb back up when they do.
 - When the spiders outnumber you (three or more, and more than you and your followers), one at a time goes round behind you
   over the walls or ceiling. It climbs in front of you and waits if you look away. It comes down a
@@ -46,12 +46,12 @@ The plugin and the menu's script are ready made in `dist`. To rebuild them: `pyt
 
 ## Tests
 
-`tests/flank.cpp`, `tests/trees.cpp` and `tests/brood.cpp` (same command) check the flanking, the hiding in trees and the young, `tools/make_silk.cpp` makes the thread's model and texture.
+`tests/flank.cpp`, `tests/trees.cpp` `tests/brood.cpp` and `tests/matron.cpp` (same command) check the flanking, the hiding in trees, the young and the giants, `tools/make_silk.cpp` makes the thread's model and texture.
 
 `tests/sim.cpp` runs the real climbing and lurking code in simulated rooms and caves, without the game:
 
-    g++ -std=c++23 -O2 -fpermissive -w -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp src/SpiderBrood.cpp tests/stubs.cpp -o sim && ./sim
-    g++ -std=c++23 -O2 -fpermissive -w -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp src/SpiderBrood.cpp tests/stubs.cpp -o fight && ./fight
+    g++ -std=c++23 -O2 -fpermissive -w -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp src/SpiderBrood.cpp src/SpiderMatron.cpp tests/stubs.cpp -o sim && ./sim
+    g++ -std=c++23 -O2 -fpermissive -w -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp src/SpiderBrood.cpp src/SpiderMatron.cpp tests/stubs.cpp -o fight && ./fight
 
 ## License
 

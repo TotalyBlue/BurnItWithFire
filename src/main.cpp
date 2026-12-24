@@ -13,6 +13,7 @@
 #include "SpiderFlank.h"
 #include "SpiderLegs.h"
 #include "SpiderLurk.h"
+#include "SpiderMatron.h"
 #include "SpiderSilk.h"
 #include "SpiderSqueeze.h"
 #include "SpiderTemper.h"
@@ -33,6 +34,8 @@ namespace
 		SpiderTrees::OnFrame(a_dt);
 		Guard::Enter("fighting");
 		SpiderFight::OnFrame(a_dt);
+		Guard::Enter("calling young");
+		SpiderMatron::OnFrame(a_dt);
 		Guard::Enter("flanking");
 		SpiderFlank::OnFrame(a_dt);
 		Guard::Enter("squeezing");
@@ -75,6 +78,7 @@ namespace
 				Guard::Start();
 			}
 			Movement();
+			Settings::Pause();
 			SpiderTemper::Apply();
 			SpiderSilk::Available();  // says in the log if the thread's model is missing
 			break;
@@ -88,11 +92,13 @@ namespace
 			SpiderSqueeze::Reset();
 			SpiderTrees::Reset();
 			SpiderBrood::Reset();
+			SpiderMatron::Reset();
 			SpiderWebs::Reset();
 			SpiderSilk::Reset();
 			SpiderClimb::Reset();
 			SpiderLegs::Reset();
 			Movement();
+			Settings::Pause();
 			SpiderTemper::Apply();
 			break;
 		case SKSE::MessagingInterface::kSaveGame:

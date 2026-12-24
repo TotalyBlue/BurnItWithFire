@@ -66,6 +66,7 @@ namespace SpiderClimb
 			bool               pounce = false, bit = false;  // off the floor / its bite has been started
 			V3              look{};
 			bool            haveLook = false;
+			bool            back = false;        // goes tail first
 			V3              trunkAt{}, trunkUp{ 0, 0, 1 };  // tree trunk it is climbing
 			float           trunk = 0.0f;
 			bool            lipOn = false;       // chasing: climbing out and over an overhang
@@ -555,7 +556,8 @@ namespace SpiderClimb
 				}
 			}
 			const V3 way = OnPlane(c.A - before, c.n, T);
-			const V3 face = (c.A - before).Length() > 0.3f ? OnPlane(way + T, c.n, T) : T;
+			const V3 ahead = (c.A - before).Length() > 0.3f ? OnPlane(way + T, c.n, T) : T;
+			const V3 face = !c.back ? ahead : c.haveLook ? OnPlane(c.look - c.A, c.n, ahead * -1.0f) : ahead * -1.0f;
 			{
 				const float ang = std::atan2(c.n.Dot(c.fwd.Cross(face)), c.fwd.Dot(face));
 				const float lim = (fast ? 260.0f : (std::max)(cfg.turnDeg, 140.0f)) * kDeg * dt;
@@ -1038,7 +1040,8 @@ namespace SpiderClimb
 					continue;
 				}
 				const RE::FormID id = a->GetFormID();
-				if (FindC(id) || !SpiderLegs::Has(id) || SpiderSqueeze::Busy(id) || SpiderSqueeze::Handles(a, 1.5f)) {
+				if (FindC(id) || !SpiderLegs::Has(id) || SpiderSqueeze::Busy(id) || SpiderSqueeze::Handles(a, 1.5f) ||
+					(!Config::Get().fight.giantsClimb && SpiderLegs::RaceMatches(a->GetRace(), Config::Get().fight.rushRaces))) {
 					continue;
 				}
 				if (auto it = g_cool.find(id); it != g_cool.end() && a_now < it->second) {
@@ -1170,6 +1173,13 @@ namespace SpiderClimb
 		if (auto* c = FindC(a_id)) {
 			c->weave = a_deg;
 			c->weaveAt = static_cast<float>(std::rand() % 628) * 0.01f;
+		}
+	}
+
+	void Backwards(RE::FormID a_id, bool a_on)
+	{
+		if (auto* c = FindC(a_id)) {
+			c->back = a_on;
 		}
 	}
 
