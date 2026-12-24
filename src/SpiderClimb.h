@@ -12,6 +12,8 @@ namespace SpiderClimb
 		float        offset = 0;
 		bool         air = false;  // hanging on a thread: nothing to put its feet on
 		bool         busy = false; // climbing it
+		float        trunk = 0;    // on a tree trunk this thick (radius): the feet go round it
+		RE::NiPoint3 trunkAt{}, trunkUp{ 0, 0, 1 };  // where its middle line meets the ground, and which way it goes
 	};
 
 	void OnFrame(float a_delta);
@@ -59,6 +61,7 @@ namespace SpiderClimb
 	bool  Pouncing(RE::FormID a_id);
 	// Start on a wall (out of a hole in the ceiling) and follow a path from there.
 	bool  Emerge(RE::Actor* a_actor, const Way& a_start, std::vector<Way> a_path, const RE::NiPoint3& a_landing, float a_speed);
+	void  Trunk(RE::FormID a_id, const RE::NiPoint3& a_base, const RE::NiPoint3& a_up, float a_radius);  // its path goes up a tree trunk
 	void  SoftFall(RE::FormID a_id);  // no fall damage for a moment
 	void  LookAt(RE::FormID a_id, const RE::NiPoint3& a_at);  // a hanging spider turns to face this while it waits
 	void  Drop(RE::FormID a_id);  // let go of the wall or ceiling and fall (no fall damage)

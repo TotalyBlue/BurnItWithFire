@@ -304,9 +304,15 @@ namespace SpiderLegs
 		{
 			Raycast::Caster ray;
 			float           upR = 45.0f, downR = 110.0f;
+			float           trunk = 0.0f;  // on a tree: its radius, and its middle line
+			V3              trunkAt{}, trunkUp{}, anchor{};
 
 			bool Ground(const V3& a_p, const V3& a_up, V3& a_pt, V3& a_n) const
 			{
+				if (trunk > 0.0f) {
+					Clasp(a_p, a_pt, a_n);
+					return true;
+				}
 				Raycast::Hit hit;
 				if (ray.CastSolid(a_p + a_up * upR, a_p - a_up * downR, hit) && !Raycast::IsActorRef(hit.ref)) {
 					const V3 nh = Norm(hit.normal, a_up);
@@ -322,6 +328,17 @@ namespace SpiderLegs
 				a_pt = a_p;
 				a_n = a_up;
 				return false;
+			}
+
+			// A trunk is thinner than the spider is wide: the feet reach round it instead of standing beside it.
+			void Clasp(const V3& a_p, V3& a_pt, V3& a_n) const
+			{
+				const float along = (std::max)((a_p - trunkAt).Dot(trunkUp), 2.0f);
+				const V3    off = anchor - trunkAt;
+				const V3    out = Norm(off - trunkUp * off.Dot(trunkUp), { 0, 1, 0 }), side = trunkUp.Cross(out);
+				const float ang = Clamp((a_p - anchor).Dot(side) / trunk, -1.6f, 1.6f);
+				a_n = out * std::cos(ang) + side * std::sin(ang);
+				a_pt = trunkAt + trunkUp * along + a_n * trunk;
 			}
 		};
 
@@ -498,6 +515,10 @@ namespace SpiderLegs
 				World w = a_w;
 				w.upR = 30.0f * sc;
 				w.downR = 90.0f * sc;
+				w.trunk = crawl ? cp.trunk : 0.0f;
+				w.trunkAt = cp.trunkAt;
+				w.trunkUp = cp.trunkUp;
+				w.anchor = anchor;
 				const V3    bodyUp = Norm(s.nS, baseUp);
 				const V3    fwdL = Norm(InPlane(fwdB, bodyUp), fwdB);
 				const V3    rightL = fwdL.Cross(bodyUp);
@@ -579,7 +600,11 @@ namespace SpiderLegs
 					if (L.swing || L.cool > 0.0f) {
 						continue;
 					}
-					const V3    h = HomeWorld(s, i, anchor, rightL, fwdL);
+					V3          h = HomeWorld(s, i, anchor, rightL, fwdL);
+					if (w.trunk > 0.0f) {
+						V3 hn;
+						w.Clasp(h, h, hn);
+					}
 					const float d = InPlane(L.plant - h, bodyUp).Length();
 					if (d > thr) {
 						want[nWant++] = { i, d / thr };
@@ -668,8 +693,9 @@ namespace SpiderLegs
 						ga *= maxG / gl;
 						gb *= maxG / gl;
 					}
-					const V3    n = Norm(baseUp - rightB * ga - fwdB * gb, baseUp);
-					const float h0 = hb - ga * ub - gb * vb;
+					const bool  bark = crawl && cp.trunk > 0.0f;  // the feet are round the sides: they don't say where the surface is
+					const V3    n = bark ? baseUp : Norm(baseUp - rightB * ga - fwdB * gb, baseUp);
+					const float h0 = bark ? 0.0f : hb - ga * ub - gb * vb;
 					const float offT = Clamp(h0, -30.0f * sc, 30.0f * sc);
 					const float k = 1.0f - std::exp(-dt / (std::max)(c.bodyTime, 0.01f));
 					s.offZ += (offT - s.offZ) * k;

@@ -66,6 +66,8 @@ namespace SpiderClimb
 			bool               pounce = false, bit = false;  // off the floor / its bite has been started
 			V3              look{};
 			bool            haveLook = false;
+			V3              trunkAt{}, trunkUp{ 0, 0, 1 };  // tree trunk it is climbing
+			float           trunk = 0.0f;
 			bool            lipOn = false;       // chasing: climbing out and over an overhang
 			V3              lipDir{};            // away from the wall below it
 			float           lipT = 0.0f, lipScanT = -9.0f;
@@ -1320,6 +1322,15 @@ namespace SpiderClimb
 		return true;
 	}
 
+	void Trunk(RE::FormID a_id, const RE::NiPoint3& a_base, const RE::NiPoint3& a_up, float a_radius)
+	{
+		if (auto* c = FindC(a_id)) {
+			c->trunkAt = a_base;
+			c->trunkUp = a_up;
+			c->trunk = a_radius;
+		}
+	}
+
 	void SoftFall(RE::FormID a_id) { g_grace.push_back({ a_id, g_time + 2.5f }); }
 
 	bool Leaping(RE::FormID a_id)
@@ -1389,6 +1400,15 @@ namespace SpiderClimb
 		a_out.offset = c->offset;
 		a_out.air = c->silk && c->silkZ > 25.0f * c->scale;
 		a_out.busy = c->silk && c->silkGoing < 0;
+		a_out.trunk = 0.0f;
+		if (c->trunk > 0.0f && !c->leaping && c->n.z < 0.6f) {
+			const V3 off = c->A - c->trunkAt;
+			if ((off - c->trunkUp * off.Dot(c->trunkUp)).Length() < 1.6f * c->trunk + 12.0f) {
+				a_out.trunk = c->trunk;
+				a_out.trunkAt = c->trunkAt;
+				a_out.trunkUp = c->trunkUp;
+			}
+		}
 		return true;
 	}
 

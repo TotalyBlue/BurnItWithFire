@@ -14,6 +14,7 @@
 #include "SpiderSilk.h"
 #include "SpiderSqueeze.h"
 #include "SpiderTemper.h"
+#include "SpiderTrees.h"
 #include "SpiderWebs.h"
 
 namespace
@@ -26,6 +27,8 @@ namespace
 		SpiderAmbush::OnFrame(a_dt);
 		Guard::Enter("lurking");
 		SpiderLurk::OnFrame(a_dt);
+		Guard::Enter("hiding in trees");
+		SpiderTrees::OnFrame(a_dt);
 		Guard::Enter("fighting");
 		SpiderFight::OnFrame(a_dt);
 		Guard::Enter("flanking");
@@ -89,6 +92,7 @@ namespace
 			SpiderFight::Reset();
 			SpiderFlank::Reset();
 			SpiderSqueeze::Reset();
+			SpiderTrees::Reset();
 			SpiderWebs::Reset();
 			SpiderSilk::Reset();
 			SpiderClimb::Reset();
@@ -99,6 +103,7 @@ namespace
 		case SKSE::MessagingInterface::kSaveGame:
 			SpiderClimb::OnSave();
 			SpiderSqueeze::OnSave();
+			SpiderTrees::OnSave();
 			break;
 		default:
 			break;

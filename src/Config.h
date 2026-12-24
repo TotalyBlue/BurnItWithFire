@@ -132,6 +132,21 @@ namespace Config
 
 	struct Data
 	{
+		struct Trees
+		{
+			bool  enabled = true;
+			float size = 0.6f;         // of their normal size
+			int   most = 6;            // in trees at once
+			float range = 1300.0f;     // a tree this close
+			float minHeight = 220.0f;
+			float maxHeight = 460.0f;
+			float leap = 380.0f;       // the player is this close: leaps
+			float patience = 10.0f;    // seconds of a fight it stays up there without a chance to leap
+			float gap = 1.5f;          // between two leaps
+			float speed = 200.0f;
+			float idlePause = 9.0f;
+			bool  log = true;
+		} trees;
 		struct Flank
 		{
 			bool  enabled = true;

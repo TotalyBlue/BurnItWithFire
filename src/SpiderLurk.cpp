@@ -7,6 +7,7 @@
 #include "SpiderLegs.h"
 #include "SpiderPath.h"
 #include "SpiderSqueeze.h"
+#include "SpiderTrees.h"
 #include "SpiderWebs.h"
 
 namespace SpiderLurk
@@ -89,7 +90,8 @@ namespace SpiderLurk
 		bool OurKind(RE::Actor* a, RE::PlayerCharacter* a_player)
 		{
 			const auto& cfg = Config::Get().lurk;
-			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || SpiderAmbush::Busy(a->GetFormID()) || SpiderFlank::Busy(a->GetFormID()) || SpiderSqueeze::Busy(a->GetFormID())) {
+			if (!a || a == a_player || a->IsDead() || !a->Is3DLoaded() || SpiderAmbush::Busy(a->GetFormID()) || SpiderFlank::Busy(a->GetFormID()) || SpiderSqueeze::Busy(a->GetFormID()) ||
+				SpiderTrees::Busy(a->GetFormID())) {
 				return false;
 			}
 			if (!Matches(a->GetRace(), cfg.races) || Matches(a->GetRace(), cfg.excludeRaces)) {

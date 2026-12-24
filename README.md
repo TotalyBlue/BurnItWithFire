@@ -20,6 +20,7 @@ Frostbite spiders that lurk on ceilings and drop on you. SKSE plugin for Skyrim 
 - Spiders asleep in ceiling holes crawl out, down a wall, and leap from there, instead of falling out. Where there is no
   rock to climb they still fall. The ones in Helgen keep are left alone.
 - Idle spiders prefer the rock beside cobwebs.
+- Outdoors the smaller spiders are smaller still and hide up in the trees. Once they have noticed you they keep the trunk between you and them, and leap when you come close (`[Trees]` in the INI).
 - Big spiders that are stuck at a small tunnel make their own way through, tucked in as small as it takes, and are full size
   again when there is room.
 - Spiders that have not noticed you sometimes hang from the ceiling on a thread. They climb back up when they do.
@@ -40,12 +41,12 @@ Push to GitHub. Actions builds it and attaches `SpiderPack.zip` to the run (also
 
 ## Tests
 
-`tests/flank.cpp` (same command) checks the flanking, `tools/make_silk.cpp` makes the thread's model and texture.
+`tests/flank.cpp` and `tests/trees.cpp` (same command) check the flanking and the hiding in trees, `tools/make_silk.cpp` makes the thread's model and texture.
 
 `tests/sim.cpp` runs the real climbing and lurking code in simulated rooms and caves, without the game:
 
-    g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp tests/stubs.cpp -o sim && ./sim
-    g++ -std=c++23 -O2 -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp tests/stubs.cpp -o fight && ./fight
+    g++ -std=c++23 -O2 -include tests/PCH.h tests/sim.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderFight.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp tests/stubs.cpp -o sim && ./sim
+    g++ -std=c++23 -O2 -include tests/PCH.h tests/fight.cpp src/SpiderFight.cpp src/SpiderClimb.cpp src/SpiderLurk.cpp src/SpiderPath.cpp src/SpiderAmbush.cpp src/SpiderFlank.cpp src/SpiderSqueeze.cpp src/SpiderWebs.cpp src/SpiderTrees.cpp tests/stubs.cpp -o fight && ./fight
 
 ## License
 
